@@ -106,3 +106,5 @@ tmp/
 uploads/
 
 @docs
+run.bat
+worker.bat

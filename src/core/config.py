@@ -47,16 +47,18 @@ class Settings(BaseSettings):
         description="OpenRouter model for generating 1024-dim vector embeddings",
     )
 
-    # Cloudflare R2 (Object Storage)
-    STORAGE_PROVIDER: str = Field(default="r2", description="Storage provider identifier")
-    R2_ACCOUNT_ID: str = Field(default="", description="Cloudflare Account ID")
-    R2_ACCESS_KEY_ID: str = Field(default="", description="Cloudflare R2 Access Key ID")
-    R2_SECRET_ACCESS_KEY: str = Field(default="", description="Cloudflare R2 Secret Access Key")
-    R2_BUCKET_NAME: str = Field(default="support-rag-knowledge-base", description="R2 Bucket Name")
-    R2_ENDPOINT_URL: str = Field(
-        default="",
-        description="S3-compatible endpoint URL for Cloudflare R2",
+    # MinIO Object Storage
+    STORAGE_PROVIDER: str = Field(default="minio", description="Storage provider identifier")
+    MINIO_ENDPOINT_URL: str = Field(
+        default="http://localhost:9000",
+        description="MinIO S3-compatible endpoint URL",
     )
+    MINIO_ACCESS_KEY: str = Field(default="minioadmin", description="MinIO Access Key")
+    MINIO_SECRET_KEY: str = Field(default="minioadmin", description="MinIO Secret Key")
+    MINIO_BUCKET_NAME: str = Field(
+        default="support-rag-knowledge-base", description="MinIO Bucket Name"
+    )
+    MINIO_SECURE: bool = Field(default=False, description="Use HTTPS for MinIO connection")
 
     # Webhook Security
     GITHUB_WEBHOOK_SECRET: str = Field(
