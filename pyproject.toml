@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "customer-support-rag-ai"
+version = "0.1.0"
+description = "Event-driven, 3-tier RAG microservices platform with GitOps ingestion and autonomous human escalation."
+authors = [{ name = "Oladipupo Stephen Okanmiyo" }]
+readme = "README.md"
+requires-python = ">=3.13"
+
+dependencies = [
+    # Web & Async Framework
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "websockets>=13.0",
+
+    # Data Validation & Settings
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+
+    # Database & Vectors (PostgreSQL + pgvector)
+    "sqlalchemy[asyncio]>=2.0.35",
+    "asyncpg>=0.29.0",
+    "pgvector>=0.3.5",
+    "alembic>=1.13.3",
+
+    # Event Broker (Redis Streams)
+    "redis>=5.1.0",
+
+    # Cloud Storage (Cloudflare R2 via S3 API)
+    "boto3>=1.35.0",
+
+    # Inference & HTTP Client (OpenRouter API)
+    "httpx>=0.27.2",
+
+    # Document Parsing
+    "markdown-it-py>=3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "locust>=2.31.0",
+    "black>=24.8.0",
+    "ruff>=0.6.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
