@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, String, Text
+from sqlalchemy import BigInteger, DateTime, Enum as SQLEnum, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from src.core.constants import MessageRole, SessionStatus
@@ -20,7 +20,11 @@ class ChatSession(Base):
         String(255), unique=True, nullable=False, index=True
     )
     status: Mapped[SessionStatus] = mapped_column(
-        Enum(SessionStatus, name="session_status_enum"),
+        SQLEnum(
+            SessionStatus,
+            name="session_status_enum",
+            values_callable=lambda x: [e.value for e in x],
+        ),
         default=SessionStatus.AI_MANAGED,
         nullable=False,
     )
@@ -52,7 +56,12 @@ class ChatMessage(Base):
         index=True,
     )
     role: Mapped[MessageRole] = mapped_column(
-        Enum(MessageRole, name="message_role_enum"), nullable=False
+        SQLEnum(
+            MessageRole,
+            name="message_role_enum",
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=False,
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     tool_call_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
