@@ -40,7 +40,7 @@ async def check_system_health(
         redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
         if await redis_client.ping():
             health_status["redis"] = "healthy"
-        await redis_client.close()
+        await redis_client.aclose()  # Fix: use aclose() instead of close()
     except Exception:
         all_healthy = False
 

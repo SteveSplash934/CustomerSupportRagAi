@@ -1,0 +1,96 @@
+import uuid
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from src.core.constants import STREAM_AGENT
+from src.core.database import get_db_session
+from src.core.models.chat import ChatMessage, ChatSession
+from src.core.schemas.envelope import SuccessEnvelope
+from src.gateway.dependencies import get_redis_bus
+from src.gateway.websocket_manager import ws_manager
+
+router = APIRouter(tags=["Chat Engine"])
+
+
+@router.websocket("/ws/v1/chat/{session_id}")
+async def websocket_chat_endpoint(
+    websocket: WebSocket,
+    session_id: str,
+    redis_bus=Depends(get_redis_bus),
+) -> None:
+    """Real-time bi-directional WebSocket chat interface."""
+    await ws_manager.connect(session_id, websocket)
+    trace_id = str(uuid.uuid4())
+
+    try:
+        while True:
+            data = await websocket.receive_json()
+            user_prompt = data.get("user_prompt", "").strip()
+
+            if not user_prompt:
+                continue
+
+            prompt_payload = {
+                "session_id": session_id,
+                "user_prompt": user_prompt,
+                "trace_id": trace_id,
+            }
+
+            # Publish chat event to stream:agent
+            await redis_bus.publish_event(STREAM_AGENT, prompt_payload)
+
+            # Echo acknowledgment back to client
+            await websocket.send_json(
+                {
+                    "event": "status",
+                    "content": "Searching knowledge base...",
+                    "trace_id": trace_id,
+                }
+            )
+    except WebSocketDisconnect:
+        ws_manager.disconnect(session_id, websocket)
+
+
+@router.get("/api/v1/chat/history", response_model=SuccessEnvelope)
+async def get_chat_history(
+    session_id: str = Query(..., description="Unique session UUID"),
+    db: AsyncSession = Depends(get_db_session),
+) -> SuccessEnvelope:
+    """Retrieves full conversation history for a given chat session."""
+    session_stmt = select(ChatSession).where(ChatSession.session_id == session_id)
+    session_result = await db.execute(session_stmt)
+    session = session_result.scalar_one_or_none()
+
+    if not session:
+        return SuccessEnvelope(
+            message="No chat history found for this session",
+            data={"session_id": session_id, "messages": []},
+        )
+
+    messages_stmt = (
+        select(ChatMessage)
+        .where(ChatMessage.session_id == session.id)
+        .order_by(ChatMessage.created_at.asc())
+    )
+    messages_result = await db.execute(messages_stmt)
+    messages = messages_result.scalars().all()
+
+    history = [
+        {
+            "id": m.id,
+            "role": m.role.value,
+            "content": m.content,
+            "tool_call_id": m.tool_call_id,
+            "created_at": m.created_at.isoformat(),
+        }
+        for m in messages
+    ]
+
+    return SuccessEnvelope(
+        message="Chat history retrieved",
+        data={
+            "session_id": session_id,
+            "status": session.status.value,
+            "messages": history,
+        },
+    )

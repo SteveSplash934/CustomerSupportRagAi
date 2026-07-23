@@ -5,7 +5,8 @@ from fastapi.responses import JSONResponse
 
 from src.core.config import settings
 from src.core.schemas.envelope import ErrorEnvelope, ErrorDetail
-from src.gateway.routers import health
+from src.gateway.middlewares.trace_id import TraceIDMiddleware
+from src.gateway.routers import health, webhooks, files, chat
 
 logging.basicConfig(level=settings.LOG_LEVEL)
 logger = logging.getLogger("gateway")
@@ -25,8 +26,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include Health Router
+# Custom Trace ID Middleware
+app.add_middleware(TraceIDMiddleware)
+
+# Include Service Routers
 app.include_router(health.router)
+app.include_router(webhooks.router)
+app.include_router(files.router)
+app.include_router(chat.router)
 
 
 @app.exception_handler(Exception)
