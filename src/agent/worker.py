@@ -12,7 +12,6 @@ from src.core.adapters.openrouter_adapter import OpenRouterAdapter
 from src.core.adapters.redis_bus_adapter import RedisBusAdapter
 from src.core.constants import AGENT_CONSUMER_GROUP, STREAM_AGENT, MessageRole, SessionStatus
 from src.core.database import AsyncSessionLocal
-from src.gateway.websocket_manager import ws_manager
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("agent_worker")
@@ -75,10 +74,12 @@ class AgentWorker:
                 # Save User Prompt to Database
                 await agent_repo.append_message(session_id, MessageRole.USER, user_prompt)
 
-                # 1. Embed Prompt & Perform Vector Search (<=>)
+                # 1. Embed Prompt & Perform Vector Search (Top-10 Chunks)
                 prompt_embedding = await self.openrouter_adapter.generate_embedding(user_prompt)
-                similar_chunks = await vector_engine.search_similar_chunks(prompt_embedding, limit=3)
-                rag_context = vector_engine.build_rag_context(similar_chunks)
+                retrieved_items = await vector_engine.search_similar_chunks(
+                    prompt_embedding, limit=10
+                )
+                rag_context = vector_engine.build_rag_context(retrieved_items)
 
                 # 2. Build LLM Conversation Payload
                 recent_history = await agent_repo.get_recent_messages(session_id, limit=6)
@@ -86,9 +87,10 @@ class AgentWorker:
                     {
                         "role": "system",
                         "content": (
-                            "You are an AI Customer Support Agent. Answer the user's question accurately "
-                            "using ONLY the provided documentation. If the documentation does not contain "
-                            "the answer or if the user asks to speak to a human, call the escalate_to_human tool.\n\n"
+                            "You are an expert AI Customer Support Agent. Answer the user's question accurately "
+                            "and thoroughly using the provided documentation. Synthesize information from the "
+                            "documentation excerpts below. If the provided documentation does not contain the answer "
+                            "or if the user explicitly asks to speak to a human agent, call the escalate_to_human tool.\n\n"
                             f"DOCUMENTATION CONTEXT:\n{rag_context}"
                         ),
                     }
@@ -111,7 +113,6 @@ class AgentWorker:
                     tool_calls = choice.get("tool_calls")
 
                     if tool_calls:
-                        # Handle Tool Calling: escalate_to_human
                         tool_call = tool_calls[0]
                         tool_name = tool_call["function"]["name"]
                         if tool_name == "escalate_to_human":
@@ -121,14 +122,13 @@ class AgentWorker:
                                 reason="AI requested human escalation tool call",
                             )
                     else:
-                        # Normal AI Response
                         ai_content = choice.get("content", "")
                         await agent_repo.append_message(
                             session_id, MessageRole.ASSISTANT, ai_content
                         )
-                        await ws_manager.send_json_to_session(
-                            session_id,
-                            {"event": "message_delta", "content": ai_content},
+                        await self.redis_bus.redis.publish(  # type: ignore
+                            f"channel:response:{session_id}",
+                            json.dumps({"event": "message_delta", "content": ai_content}),
                         )
 
                 except (CircuitBreakerOpenException, Exception) as llm_err:
@@ -150,21 +150,27 @@ class AgentWorker:
     async def _handle_escalation(
         self, session_id: str, agent_repo: AgentRepository, reason: str
     ) -> None:
-        """Triggers human escalation handoff protocol."""
         await agent_repo.update_session_status(session_id, SessionStatus.HUMAN_ESCALATED)
         await agent_repo.append_message(
             session_id,
             MessageRole.SYSTEM,
             f"Transferred to Support Queue: {reason}",
         )
-        await ws_manager.send_json_to_session(
-            session_id,
-            {
-                "event": "system_action",
-                "action": "escalate_to_human",
-                "message": f"— System: Transferred to Support Queue ({reason}) —",
-            },
+        await self.redis_bus.redis.publish(  # type: ignore
+            f"channel:response:{session_id}",
+            json.dumps(
+                {
+                    "event": "system_action",
+                    "action": "escalate_to_human",
+                    "message": f"— System: Transferred to Support Queue ({reason}) —",
+                }
+            ),
         )
+
+    async def stop(self) -> None:
+        self.running = False
+        await self.redis_bus.close()
+        logger.info("Agent Worker stopped.")
 
 
 async def main() -> None:

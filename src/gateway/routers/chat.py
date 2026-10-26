@@ -1,3 +1,6 @@
+import asyncio
+import json
+import logging
 import uuid
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
@@ -9,6 +12,7 @@ from src.core.schemas.envelope import SuccessEnvelope
 from src.gateway.dependencies import get_redis_bus
 from src.gateway.websocket_manager import ws_manager
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Chat Engine"])
 
 
@@ -21,6 +25,26 @@ async def websocket_chat_endpoint(
     """Real-time bi-directional WebSocket chat interface."""
     await ws_manager.connect(session_id, websocket)
     trace_id = str(uuid.uuid4())
+
+    # Subscribe to Redis PubSub response channel for this session
+    pubsub = redis_bus.redis.pubsub()
+    channel_name = f"channel:response:{session_id}"
+    await pubsub.subscribe(channel_name)
+
+    async def listen_for_agent_responses():
+        try:
+            async for message in pubsub.listen():
+                if message and message.get("type") == "message":
+                    raw_data = message.get("data")
+                    if raw_data:
+                        payload = json.loads(raw_data)
+                        await ws_manager.send_json_to_session(session_id, payload)
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            logger.error(f"Error listening to Redis channel {channel_name}: {e}")
+
+    listener_task = asyncio.create_task(listen_for_agent_responses())
 
     try:
         while True:
@@ -48,6 +72,9 @@ async def websocket_chat_endpoint(
                 }
             )
     except WebSocketDisconnect:
+        listener_task.cancel()
+        await pubsub.unsubscribe(channel_name)
+        await pubsub.close()
         ws_manager.disconnect(session_id, websocket)
 
 

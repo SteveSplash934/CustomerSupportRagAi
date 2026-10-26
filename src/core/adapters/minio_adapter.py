@@ -1,9 +1,12 @@
 import asyncio
+import logging
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from src.core.config import settings
 from src.core.ports.storage_port import AbstractStorageProvider
+
+logger = logging.getLogger(__name__)
 
 
 class MinIOAdapter(AbstractStorageProvider):
@@ -25,12 +28,19 @@ class MinIOAdapter(AbstractStorageProvider):
         """Helper method to verify or create the target MinIO bucket."""
         try:
             self.s3_client.head_bucket(Bucket=self.bucket_name)
-        except ClientError as e:
-            error_code = e.response.get("Error", {}).get("Code")
-            if error_code in ("404", "NoSuchBucket"):
+        except Exception:
+            try:
                 self.s3_client.create_bucket(Bucket=self.bucket_name)
+                logger.info(f"Created MinIO bucket: {self.bucket_name}")
+            except Exception as create_err:
+                logger.warning(
+                    f"Bucket check/create handled: {create_err}"
+                )
 
-    def _sync_upload(self, file_bytes: bytes, destination_key: str, content_type: str) -> str:
+    def _sync_upload(
+        self, file_bytes: bytes, destination_key: str, content_type: str
+    ) -> str:
+        self._ensure_bucket_exists()
         self.s3_client.put_object(
             Bucket=self.bucket_name,
             Key=destination_key,

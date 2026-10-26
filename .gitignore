@@ -107,4 +107,5 @@ uploads/
 
 @docs
 run.bat
-worker.bat
+run*.bat
+.aider*

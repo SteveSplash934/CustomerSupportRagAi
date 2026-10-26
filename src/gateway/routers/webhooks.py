@@ -15,11 +15,14 @@ async def github_webhook_event(
     body_bytes: bytes = Depends(verify_github_hmac_signature),
     redis_bus=Depends(get_redis_bus),
 ) -> SuccessEnvelope:
-    """Receives HMAC-validated GitHub push events and dispatches to stream:ingestion."""
+    """Receives HMAC-validated GitHub push events and dispatches GitOps ingestion task."""
     payload = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
     trace_id = getattr(request.state, "trace_id", str(uuid.uuid4()))
 
-    repository_name = payload.get("repository", {}).get("full_name", "github_repo")
+    repository_name = payload.get("repository", {}).get("full_name")
+    ref = payload.get("ref")
+    head_commit = payload.get("head_commit") or {}
+    commit_sha = payload.get("after") or head_commit.get("id")
     commits = payload.get("commits", [])
 
     task_id = str(uuid.uuid4())
@@ -27,8 +30,8 @@ async def github_webhook_event(
         "task_id": task_id,
         "source_type": "github_webhook",
         "repository_name": repository_name,
-        "file_path": "repository_push",
-        "action": "upsert",
+        "ref": ref,
+        "commit_sha": commit_sha,
         "commits": commits,
         "trace_id": trace_id,
     }
@@ -36,6 +39,12 @@ async def github_webhook_event(
     await redis_bus.publish_event(STREAM_INGESTION, ingestion_payload)
 
     return SuccessEnvelope(
-        message="GitHub webhook event queued for ingestion",
-        data={"task_id": task_id, "status": "Queued", "trace_id": trace_id},
+        message="GitHub webhook event received and queued for ingestion",
+        data={
+            "task_id": task_id,
+            "status": "Queued",
+            "repository": repository_name,
+            "commit_sha": commit_sha,
+            "trace_id": trace_id,
+        },
     )

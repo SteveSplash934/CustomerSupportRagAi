@@ -11,7 +11,7 @@ class MarkdownChunk(BaseModel):
 class StructuralMarkdownParser:
     """Markdown parser that preserves H1, H2, and H3 headers inside vector chunks."""
 
-    def __init__(self, target_chunk_size: int = 600, overlap: int = 100) -> None:
+    def __init__(self, target_chunk_size: int = 1200, overlap: int = 150) -> None:
         self.target_chunk_size = target_chunk_size
         self.overlap = overlap
 
@@ -21,14 +21,13 @@ class StructuralMarkdownParser:
             return []
 
         lines = markdown_text.splitlines()
-        header_stack: dict[int, str] = {}  # Map level (1, 2, 3) to header title
-        sections: list[tuple[str, str]] = []  # List of (header_path, content_text)
+        header_stack: dict[int, str] = {}
+        sections: list[tuple[str, str]] = []
         current_section_lines: list[str] = []
 
         for line in lines:
             header_match = re.match(r"^(#{1,3})\s+(.+)$", line.strip())
             if header_match:
-                # Flush previous accumulated section
                 if current_section_lines:
                     header_path = self._build_header_path(header_stack)
                     sections.append((header_path, "\n".join(current_section_lines)))
@@ -37,7 +36,6 @@ class StructuralMarkdownParser:
                 level = len(header_match.group(1))
                 title = header_match.group(2).strip()
 
-                # Update header stack and clear deeper header levels
                 header_stack[level] = title
                 for l in list(header_stack.keys()):
                     if l > level:
@@ -45,12 +43,10 @@ class StructuralMarkdownParser:
             else:
                 current_section_lines.append(line)
 
-        # Flush final section
         if current_section_lines:
             header_path = self._build_header_path(header_stack)
             sections.append((header_path, "\n".join(current_section_lines)))
 
-        # Chunk accumulated sections into target chunk sizes
         chunks: list[MarkdownChunk] = []
         global_chunk_index = 0
 
@@ -61,7 +57,6 @@ class StructuralMarkdownParser:
 
             sub_chunks = self._chunk_text(section_text)
             for sub_text in sub_chunks:
-                # Prepend header path context to chunk content
                 contextual_content = (
                     f"[Header Context: {header_path}]\n\n{sub_text}"
                     if header_path

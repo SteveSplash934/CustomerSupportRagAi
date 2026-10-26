@@ -1,7 +1,10 @@
+import logging
 from typing import Any
 import httpx
 from src.core.config import settings
 from src.core.ports.inference_port import AbstractInferenceProvider
+
+logger = logging.getLogger(__name__)
 
 
 class OpenRouterAdapter(AbstractInferenceProvider):
@@ -29,6 +32,10 @@ class OpenRouterAdapter(AbstractInferenceProvider):
                     "input": text,
                 },
             )
+            if response.status_code != 200:
+                logger.error(
+                    f"OpenRouter Embeddings Error ({response.status_code}): {response.text}"
+                )
             response.raise_for_status()
             data = response.json()
             embedding = data["data"][0]["embedding"]
@@ -54,5 +61,9 @@ class OpenRouterAdapter(AbstractInferenceProvider):
                 headers=self.headers,
                 json=payload,
             )
+            if response.status_code != 200:
+                logger.error(
+                    f"OpenRouter LLM Error ({response.status_code}): {response.text}"
+                )
             response.raise_for_status()
             return response.json()

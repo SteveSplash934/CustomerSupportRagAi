@@ -13,30 +13,41 @@ class VectorSearchEngine:
         self.db = db_session
 
     async def search_similar_chunks(
-        self, prompt_embedding: list[float], limit: int = 3
-    ) -> list[DocumentChunk]:
-        """Executes top-k similarity search using cosine distance operator (<=>)."""
+        self, prompt_embedding: list[float], limit: int = 10
+    ) -> list[tuple[DocumentChunk, float]]:
+        """Executes top-k similarity search using cosine distance operator (<=>) and logs distance scores."""
+        distance_expr = DocumentChunk.embedding.cosine_distance(prompt_embedding).label("distance")
         stmt = (
-            select(DocumentChunk)
-            .order_by(DocumentChunk.embedding.cosine_distance(prompt_embedding))
+            select(DocumentChunk, distance_expr)
+            .order_by(distance_expr)
             .limit(limit)
         )
         result = await self.db.execute(stmt)
-        chunks = list(result.scalars().all())
-        logger.info(
-            f"Vector search retrieved {len(chunks)} relevant document chunks from pgvector"
-        )
-        return chunks
+        rows = list(result.all())
 
-    def build_rag_context(self, chunks: list[DocumentChunk]) -> str:
-        """Formats retrieved chunks into a structured Markdown context block for the LLM."""
-        if not chunks:
+        logger.info(f"=== Vector Search Results (Retrieved Top-{len(rows)} Chunks) ===")
+        retrieved_items: list[tuple[DocumentChunk, float]] = []
+
+        for chunk, distance in rows:
+            similarity = max(0.0, 1.0 - float(distance))
+            logger.info(
+                f"Chunk ID: {chunk.id:3d} | File: {chunk.file_path[:40]:40s} | "
+                f"Distance: {distance:.4f} | Similarity: {similarity * 100:.1f}%"
+            )
+            retrieved_items.append((chunk, float(distance)))
+
+        logger.info("===============================================================")
+        return retrieved_items
+
+    def build_rag_context(self, items: list[tuple[DocumentChunk, float]]) -> str:
+        """Formats retrieved chunks with distance scores into structured Markdown context."""
+        if not items:
             return "No matching internal documentation found."
 
         context_blocks = []
-        for i, chunk in enumerate(chunks, 1):
+        for i, (chunk, distance) in enumerate(items, 1):
             context_blocks.append(
-                f"--- Documentation Excerpt {i} (Source: {chunk.file_path}) ---\n"
+                f"--- Documentation Excerpt {i} (Source: {chunk.file_path} | Match Distance: {distance:.4f}) ---\n"
                 f"{chunk.content}\n"
             )
         return "\n".join(context_blocks)

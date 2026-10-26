@@ -66,5 +66,10 @@ class Settings(BaseSettings):
         description="SHA-256 HMAC secret key for validating GitHub webhook payloads",
     )
 
+    # Vector Settings
+    VECTOR_DIMENSION: int = Field(
+        default=2048,
+        description="Vector dimension size matching nvidia/llama-nemotron-embed-vl-1b-v2:free (2048)",
+    )
 
 settings = Settings()
