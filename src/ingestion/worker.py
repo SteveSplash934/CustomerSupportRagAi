@@ -1,10 +1,7 @@
 import asyncio
-import io
 import json
 import logging
 import signal
-import zipfile
-import xml.etree.ElementTree as ET
 import httpx
 
 from src.core.adapters.minio_adapter import MinIOAdapter
@@ -12,33 +9,12 @@ from src.core.adapters.openrouter_adapter import OpenRouterAdapter
 from src.core.adapters.redis_bus_adapter import RedisBusAdapter
 from src.core.constants import INGESTION_CONSUMER_GROUP, STREAM_INGESTION
 from src.core.database import AsyncSessionLocal
+from src.ingestion.parser.extractors import DocumentExtractor
 from src.ingestion.parser.markdown_parser import StructuralMarkdownParser
 from src.ingestion.repository import IngestionRepository
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ingestion_worker")
-
-
-def extract_text_from_docx(file_bytes: bytes) -> str:
-    """Extracts human-readable paragraphs from a .docx file without external dependencies."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(file_bytes)) as docx:
-            xml_content = docx.read("word/document.xml")
-            tree = ET.fromstring(xml_content)
-            paragraphs = []
-            ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-            for p in tree.iter(f"{{{ns['w']}}}p"):
-                texts = [
-                    node.text
-                    for node in p.iter(f"{{{ns['w']}}}t")
-                    if node.text
-                ]
-                if texts:
-                    paragraphs.append("".join(texts))
-            return "\n\n".join(paragraphs)
-    except Exception as e:
-        logger.error(f"Failed to parse .docx file: {e}")
-        return ""
 
 
 class IngestionWorker:
@@ -119,19 +95,15 @@ class IngestionWorker:
         file_path = task.get("file_path", "")
         repository_name = task.get("repository_name", "manual_uploads")
 
+        if not DocumentExtractor.is_supported(file_path):
+            logger.warning(f"File '{file_path}' has unsupported format. Skipping.")
+            return
+
         file_bytes = await self.minio_adapter.download_file(file_path)
-
-        # Parse file based on extension
-        if file_path.lower().endswith(".docx"):
-            raw_text = extract_text_from_docx(file_bytes)
-        else:
-            raw_text = file_bytes.decode("utf-8", errors="ignore")
-
-        # Sanitize NULL bytes for PostgreSQL UTF8 compatibility
-        raw_text = raw_text.replace("\x00", "").strip()
+        raw_text = DocumentExtractor.extract_text(file_path, file_bytes)
 
         if not raw_text:
-            logger.warning(f"File '{file_path}' contains empty content. Skipping.")
+            logger.warning(f"File '{file_path}' yielded empty content. Skipping.")
             return
 
         await self._ingest_markdown_content(repository_name, file_path, raw_text)
@@ -139,7 +111,6 @@ class IngestionWorker:
     async def _process_github_webhook(self, task: dict) -> None:
         repository_name = task.get("repository_name")
         ref_raw = task.get("commit_sha") or task.get("ref", "main")
-        # Clean git ref: strip "refs/heads/" so GitHub API receives "main" or commit SHA
         clean_ref = ref_raw.replace("refs/heads/", "")
         commits = task.get("commits", [])
 
@@ -147,9 +118,9 @@ class IngestionWorker:
             logger.warning("GitHub webhook payload missing repository name. Skipping.")
             return
 
-        added_files = set()
-        modified_files = set()
-        removed_files = set()
+        added_files: set[str] = set()
+        modified_files: set[str] = set()
+        removed_files: set[str] = set()
 
         for commit in commits:
             added_files.update(commit.get("added", []))
@@ -160,34 +131,37 @@ class IngestionWorker:
         async with AsyncSessionLocal() as session:
             repo = IngestionRepository(session)
             for file_path in removed_files:
-                logger.info(
-                    f"GitOps Delete: Removing stale vector chunks for '{file_path}'"
-                )
-                await repo.delete_existing_chunks(repository_name, file_path)
+                if DocumentExtractor.is_supported(file_path):
+                    logger.info(
+                        f"GitOps Delete: Removing stale vector chunks for '{file_path}'"
+                    )
+                    await repo.delete_existing_chunks(repository_name, file_path)
 
         # 2. Handle Added & Modified Files
-        files_to_process = added_files.union(modified_files)
+        files_to_process = [
+            f for f in added_files.union(modified_files)
+            if DocumentExtractor.is_supported(f)
+        ]
+
         headers = {
             "Accept": "application/vnd.github.v3.raw",
             "User-Agent": "CustomerSupportRagAi-GitOps",
         }
 
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=25.0) as client:
             for file_path in files_to_process:
-                # Official GitHub Contents API endpoint using clean ref
                 api_url = f"https://api.github.com/repos/{repository_name}/contents/{file_path}"
                 params = {"ref": clean_ref}
 
-                logger.info(
-                    f"Fetching file via GitHub API: {api_url} (ref: {clean_ref})"
-                )
+                logger.info(f"Fetching '{file_path}' via GitHub API (ref: {clean_ref})")
                 res = await client.get(api_url, headers=headers, params=params)
 
-                if res.status_code == 200 and res.text.strip():
-                    clean_text = res.text.replace("\x00", "").strip()
-                    await self._ingest_markdown_content(
-                        repository_name, file_path, clean_text
-                    )
+                if res.status_code == 200 and res.content:
+                    extracted_text = DocumentExtractor.extract_text(file_path, res.content)
+                    if extracted_text:
+                        await self._ingest_markdown_content(
+                            repository_name, file_path, extracted_text
+                        )
                 else:
                     logger.error(
                         f"Failed to fetch '{file_path}' from GitHub API ({res.status_code}): {res.text}"
@@ -196,23 +170,19 @@ class IngestionWorker:
     async def _ingest_markdown_content(
         self, repository_name: str, file_path: str, raw_text: str
     ) -> None:
-        # Parse text into structural chunks
         parsed_chunks = self.parser.parse(raw_text)
         logger.info(
             f"Parsed '{file_path}' into {len(parsed_chunks)} structural chunks"
         )
 
-        # Generate 2048-dim embeddings via OpenRouter
         chunks_with_vectors: list[tuple[str, list[float]]] = []
         for chunk in parsed_chunks:
-            # Clean null bytes from chunk content
             clean_content = chunk.content.replace("\x00", "")
             embedding = await self.openrouter_adapter.generate_embedding(
                 clean_content
             )
             chunks_with_vectors.append((clean_content, embedding))
 
-        # Save to PostgreSQL (pgvector)
         async with AsyncSessionLocal() as session:
             repo = IngestionRepository(session)
             await repo.delete_existing_chunks(repository_name, file_path)

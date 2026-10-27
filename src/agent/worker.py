@@ -5,6 +5,7 @@ import signal
 from typing import Any
 
 from src.agent.circuit_breaker import CircuitBreakerOpenException, DistributedCircuitBreaker
+from src.agent.prompts import build_system_prompt
 from src.agent.repository import AgentRepository
 from src.agent.tools.escalate_tool import ESCALATE_TO_HUMAN_SCHEMA
 from src.agent.vector_search import VectorSearchEngine
@@ -81,18 +82,14 @@ class AgentWorker:
                 )
                 rag_context = vector_engine.build_rag_context(retrieved_items)
 
-                # 2. Build LLM Conversation Payload
+                # 2. Build Refined System Prompt & Conversation History
+                system_instruction = build_system_prompt(rag_context)
                 recent_history = await agent_repo.get_recent_messages(session_id, limit=6)
+
                 llm_messages: list[dict[str, Any]] = [
                     {
                         "role": "system",
-                        "content": (
-                            "You are an expert AI Customer Support Agent. Answer the user's question accurately "
-                            "and thoroughly using the provided documentation. Synthesize information from the "
-                            "documentation excerpts below. If the provided documentation does not contain the answer "
-                            "or if the user explicitly asks to speak to a human agent, call the escalate_to_human tool.\n\n"
-                            f"DOCUMENTATION CONTEXT:\n{rag_context}"
-                        ),
+                        "content": system_instruction,
                     }
                 ]
 
@@ -119,7 +116,7 @@ class AgentWorker:
                             await self._handle_escalation(
                                 session_id,
                                 agent_repo,
-                                reason="AI requested human escalation tool call",
+                                reason="User requested human assistance or mandatory escalation",
                             )
                     else:
                         ai_content = choice.get("content", "")

@@ -5,16 +5,16 @@ ESCALATE_TO_HUMAN_SCHEMA: dict[str, Any] = {
     "function": {
         "name": "escalate_to_human",
         "description": (
-            "Escalates the customer conversation to a live human support agent when "
-            "the customer asks a complex question not covered in documentation, "
-            "or explicitly requests to speak to a human."
+            "Escalates the conversation to a live human support agent when the user "
+            "explicitly requests to speak with a person or live representative, or when "
+            "a documented company procedure mandates live operator intervention."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "reason": {
                     "type": "string",
-                    "description": "Reason for transferring user to human agent.",
+                    "description": "Specific reason for transferring user to a human agent.",
                 }
             },
             "required": ["reason"],

@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.models.document import DocumentChunk
@@ -39,15 +40,16 @@ class VectorSearchEngine:
         logger.info("===============================================================")
         return retrieved_items
 
-    def build_rag_context(self, items: list[tuple[DocumentChunk, float]]) -> str:
-        """Formats retrieved chunks with distance scores into structured Markdown context."""
+    def build_rag_context(self, items: list[Any]) -> str:
+        """Formats retrieved chunks into clean structured context for the LLM prompt."""
         if not items:
             return "No matching internal documentation found."
 
         context_blocks = []
-        for i, (chunk, distance) in enumerate(items, 1):
+        for i, item in enumerate(items, 1):
+            chunk = item[0] if isinstance(item, tuple) else item
             context_blocks.append(
-                f"--- Documentation Excerpt {i} (Source: {chunk.file_path} | Match Distance: {distance:.4f}) ---\n"
+                f"--- Documentation Excerpt {i} (Source: {chunk.file_path}) ---\n"
                 f"{chunk.content}\n"
             )
         return "\n".join(context_blocks)
