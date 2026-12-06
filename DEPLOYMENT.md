@@ -54,7 +54,7 @@ alembic upgrade head
 
 ### Process 1: Gateway Service
 ```bash
-uvicorn src.gateway.main:app --host 0.0.0.0 --port 8000 --workers 4
+uvicorn src.gateway.main:app --host 0.0.0.0 --port 18100 --workers 4
 ```
 
 ### Process 2: Ingestion Worker
@@ -74,7 +74,7 @@ python -m src.agent.worker
 Verify overall system health across PostgreSQL, Redis, MinIO, and OpenRouter:
 
 ```bash
-curl http://localhost:8000/api/v1/health
+curl http://localhost:18100/api/v1/health
 ```
 
 Expected Output:
@@ -103,7 +103,7 @@ Expected Output:
 pytest
 
 # Run Locust load testing
-locust -f tests/load/locustfile.py --host http://localhost:8000
+locust -f tests/load/locustfile.py --host http://localhost:18100
 ```
 
 ---

@@ -1,0 +1,36 @@
+# Implementation Status Tracker
+
+## Overall Progress Summary
+- Total Tasks: 46 (7 phases / 15 major workstreams — checkbox-level count from `@docs/TASKLISTS.md`)
+- Completed: 10
+- In Progress: 0
+- Remaining: 36
+
+---
+
+## 1. Completed Tasks (Done)
+- [x] **Task 1.1 — Extended File Extraction Support (10 Additional Extensions; 19 Total)**: Added `.xml`, `.yaml`, `.yml`, `.jsonl`, `.eml`, `.msg`, `.mbox`, `.sql`, `.xls`, and `.pptx`; added all four parser dependencies; retained centralized NULL-byte sanitization and graceful failures; explicitly excluded `.zip`; added focused extraction tests and live XLSX ingestion verification.
+
+## 2. Active Task (In Progress)
+- *(none — Task 1.1 is complete and Task 1.2 has not started)*
+
+## 3. Next Up (Queued)
+- [ ] **Task 1.2 — Core Gateway Enhancements**: Bulk GitHub repository synchronization and REST/SSE chat completion. Awaiting explicit authorization.
+
+## 4. Full Backlog (Remaining)
+- [ ] **1.2** Core Gateway Enhancements
+  - [ ] Bulk Repository Synchronization (`POST /api/v1/github/sync`, GitHub Git Trees API)
+  - [ ] HTTP REST Chat Completion endpoint with SSE streaming (`POST /api/v1/chat/completions`)
+- [ ] **2.1** Frontend Project Setup (Vite + React + TS via Bun, Tailwind, ShadcnUI primitives)
+- [ ] **2.2** Customer-Facing Web Chat Widget (WS, token streaming, Markdown, reconnection, escalation banners)
+- [ ] **2.3** Admin Knowledge Base & Document Manager (upload dropzone, chunk table, GitOps repo manager)
+- [ ] **2.4** Live Support Agent Escalation Queue (human takeover over active socket)
+- [ ] **3** Documentation & System Alignment (`README.md`: 19 formats with `.zip` excluded, ports `15433`/`16380`/`19010`/`19011`, `HALFVEC(2048)` HNSW, Redis PubSub architecture, HMAC webhook config, Docker Compose, Bun setup, test procedures)
+- [ ] **4.1** Retrieval Augmentation (BM25 + pgvector hybrid search w/ RRF, cross-encoder re-ranking, agentic account tools)
+- [ ] **4.2** Data Privacy & Compliance (PII redaction pipeline / GDPR)
+- [ ] **5.1** Enterprise Observability (Prometheus metrics, OpenTelemetry distributed tracing)
+- [ ] **5.2** Multi-Channel Gateway Adapters (Slack, Microsoft Teams, WhatsApp/SMS)
+- [ ] **6.1** Golden Evaluation Dataset & Rubrics (ground truth, anti-sycophancy, OWASP LLM security)
+- [ ] **6.2** Automated Regression & CI Quality Gates (assertion engine, GitHub Actions evaluation pipeline)
+- [ ] **7.1** Promptfoo Local & CI Evaluation Harness (Python provider, red teaming, model matrix)
+- [ ] **7.2** LangSmith Runtime Tracing & Cost Telemetry (traces, usage/cost dashboards, feedback sync)

@@ -1,4 +1,4 @@
-from enum import Enum
+﻿from enum import Enum
 
 # Redis Stream Keys
 STREAM_INGESTION = "stream:ingestion"
@@ -9,7 +9,7 @@ INGESTION_CONSUMER_GROUP = "group:ingestion"
 AGENT_CONSUMER_GROUP = "group:agent"
 
 # Vector Configuration
-VECTOR_EMBEDDING_DIMENSION = 1024
+VECTOR_EMBEDDING_DIMENSION = 2048
 
 # Circuit Breaker Defaults
 CIRCUIT_BREAKER_FAILURE_THRESHOLD = 5

@@ -1,4 +1,4 @@
-from datetime import datetime
+﻿from datetime import datetime
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 from src.core.constants import MessageRole, SessionStatus
@@ -34,7 +34,7 @@ class ChatMessageResponseDTO(BaseModel):
 
 class WebSocketChatMessage(BaseModel):
     session_id: str
-    user_prompt: str
+    user_prompt: str = Field(..., min_length=1)
     trace_id: str | None = None
 
 

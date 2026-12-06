@@ -1,7 +1,7 @@
 import io
-import uuid
-import pytest
 from unittest.mock import AsyncMock, patch
+
+import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
@@ -47,7 +47,7 @@ Critical tickets must be responded to within 15 minutes.
     chunks = parser.parse(sample_content.decode("utf-8"))
     assert len(chunks) == 2
 
-    mock_vector = [0.01] * 1024
+    mock_vector = [0.01] * 2048
     chunks_with_vectors = [(c.content, mock_vector) for c in chunks]
 
     async with AsyncSessionLocal() as session:

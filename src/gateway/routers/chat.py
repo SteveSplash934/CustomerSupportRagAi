@@ -1,13 +1,15 @@
-import asyncio
+﻿import asyncio
 import json
 import logging
 import uuid
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.constants import STREAM_AGENT
 from src.core.database import get_db_session
 from src.core.models.chat import ChatMessage, ChatSession
+from src.core.schemas.chat import WebSocketChatMessage
 from src.core.schemas.envelope import SuccessEnvelope
 from src.gateway.dependencies import get_redis_bus
 from src.gateway.websocket_manager import ws_manager
@@ -48,15 +50,27 @@ async def websocket_chat_endpoint(
 
     try:
         while True:
-            data = await websocket.receive_json()
-            user_prompt = data.get("user_prompt", "").strip()
-
-            if not user_prompt:
+            try:
+                data = await websocket.receive_json()
+                message = WebSocketChatMessage(
+                    session_id=session_id,
+                    user_prompt=data.get("user_prompt", "").strip(),
+                    trace_id=trace_id,
+                )
+            except (json.JSONDecodeError, ValidationError, AttributeError):
+                await websocket.send_json(
+                    {
+                        "event": "error",
+                        "code": "INVALID_MESSAGE",
+                        "content": "Send a JSON object with a non-empty 'user_prompt' string.",
+                        "trace_id": trace_id,
+                    }
+                )
                 continue
 
             prompt_payload = {
                 "session_id": session_id,
-                "user_prompt": user_prompt,
+                "user_prompt": message.user_prompt,
                 "trace_id": trace_id,
             }
 
@@ -72,9 +86,14 @@ async def websocket_chat_endpoint(
                 }
             )
     except WebSocketDisconnect:
+        pass
+    finally:
         listener_task.cancel()
-        await pubsub.unsubscribe(channel_name)
-        await pubsub.close()
+        await asyncio.gather(listener_task, return_exceptions=True)
+        try:
+            await pubsub.unsubscribe(channel_name)
+        finally:
+            await pubsub.aclose()
         ws_manager.disconnect(session_id, websocket)
 
 

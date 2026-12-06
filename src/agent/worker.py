@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 import json
 import logging
 import signal
@@ -59,6 +59,7 @@ class AgentWorker:
                 await asyncio.sleep(1.0)
 
     async def process_prompt(self, message_id: str, message_data: dict) -> None:
+        session_id = ""
         try:
             raw_payload = message_data.get("data", "{}")
             event = json.loads(raw_payload)
@@ -141,8 +142,26 @@ class AgentWorker:
                 STREAM_AGENT, AGENT_CONSUMER_GROUP, message_id
             )
 
-        except Exception as e:
-            logger.error(f"Failed to process agent prompt {message_id}: {e}", exc_info=True)
+        except Exception:
+            logger.exception(f"Failed to process agent prompt {message_id}")
+            if session_id:
+                await self._publish_failure(
+                    session_id,
+                    "I couldn't process your request because the AI service is unavailable. Please try again shortly.",
+                )
+
+    async def _publish_failure(self, session_id: str, message: str) -> None:
+        """Publish a terminal error so WebSocket clients never wait indefinitely."""
+        await self.redis_bus.redis.publish(  # type: ignore
+            f"channel:response:{session_id}",
+            json.dumps(
+                {
+                    "event": "error",
+                    "code": "AGENT_PROCESSING_FAILED",
+                    "content": message,
+                }
+            ),
+        )
 
     async def _handle_escalation(
         self, session_id: str, agent_repo: AgentRepository, reason: str
@@ -159,7 +178,7 @@ class AgentWorker:
                 {
                     "event": "system_action",
                     "action": "escalate_to_human",
-                    "message": f"— System: Transferred to Support Queue ({reason}) —",
+                    "message": f"ΓÇö System: Transferred to Support Queue ({reason}) ΓÇö",
                 }
             ),
         )

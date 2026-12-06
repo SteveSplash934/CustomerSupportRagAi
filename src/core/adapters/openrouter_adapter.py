@@ -1,6 +1,8 @@
 import logging
 from typing import Any
+
 import httpx
+
 from src.core.config import settings
 from src.core.ports.inference_port import AbstractInferenceProvider
 
@@ -39,6 +41,12 @@ class OpenRouterAdapter(AbstractInferenceProvider):
             response.raise_for_status()
             data = response.json()
             embedding = data["data"][0]["embedding"]
+            if len(embedding) != settings.VECTOR_DIMENSION:
+                raise ValueError(
+                    "Embedding dimension mismatch: "
+                    f"model '{self.embedding_model}' returned {len(embedding)}, "
+                    f"expected {settings.VECTOR_DIMENSION}"
+                )
             return embedding
 
     async def generate_completion(
