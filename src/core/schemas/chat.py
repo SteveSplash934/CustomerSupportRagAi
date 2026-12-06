@@ -1,7 +1,8 @@
+import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from src.core.constants import MessageRole, SessionStatus
 
@@ -39,6 +40,26 @@ class WebSocketChatMessage(BaseModel):
     session_id: str
     user_prompt: str = Field(..., min_length=1)
     trace_id: str | None = None
+
+
+class ChatCompletionRequest(BaseModel):
+    user_prompt: str = Field(..., min_length=1, max_length=20_000)
+    session_id: uuid.UUID | None = Field(
+        default=None,
+        description="Existing chat session UUID; a new session is created when omitted",
+    )
+    stream: bool = Field(
+        default=False,
+        description="Return Server-Sent Events instead of one JSON response",
+    )
+
+    @field_validator("user_prompt")
+    @classmethod
+    def strip_user_prompt(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("user_prompt must not be blank")
+        return normalized
 
 
 class WebSocketDeltaEvent(BaseModel):

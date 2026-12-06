@@ -46,3 +46,18 @@
 ├──> LinkedIn: Problem ➔ accepted events could become invisible after worker failure; solution ➔ durable states, reclaimable deliveries, idempotency keys, and terminal error events.
 ├──> TikTok / Instagram Reels: Show an abandoned Redis event being reclaimed, retried, and either completed or archived with its error metadata.
 └──> Medium: Reliability patterns for event-driven RAG: delivery recovery, bounded retries, status models, trace correlation, idempotency, and real-stack verification.
+
+## 2026-12-06 - Bulk GitHub Sync and REST/SSE Chat Completion
+
+### [ Raw Dev Note ]
+- Added `POST /api/v1/github/sync` using GitHub's recursive Git Trees API, the shared 19-format allowlist, optional token authentication, one durable task per supported blob, and compensation that marks unpublished tasks failed if Redis becomes unavailable during batch dispatch.
+- Added `github_sync` ingestion worker handling through GitHub's raw Contents API, preserving the existing extraction, chunking, embedding, idempotent replacement, retry, status, and DLQ mechanisms.
+- Added `POST /api/v1/chat/completions` with ordinary JSON and SSE modes over the existing `stream:agent` and per-session response channels, including automatic UUID sessions, strict per-prompt trace filtering, configurable timeout errors, and deterministic PubSub cleanup.
+- Expanded unit and real-stack smoke coverage. The authenticated live test recursively discovered and indexed `README.md` plus four multilingual PDFs from `jonasclaes/test-data`, all with zero retries, then returned grounded 14-day policy answers over HTTPS JSON, SSE, and WSS.
+- Final validation passed the complete automated suite, targeted lint/format checks, OpenAPI generation, Postman/Compose parsing, secret scanning, Redis pending-message checks, and live GitHub/OpenRouter integration.
+
+### Content Generation Pipeline:
+├──> X / Threads: A REST/SSE endpoint can reuse a Redis-backed WebSocket agent pipeline—subscribe before publishing, correlate every event by trace ID, and always close PubSub resources.
+├──> LinkedIn: Problem ➔ repository onboarding required a push event; solution ➔ recursive Git tree discovery, durable per-file tasks, authenticated raw downloads, and the same reliable ingestion stream.
+├──> TikTok / Instagram Reels: Show one GitHub sync discovering five files, four multilingual PDFs reaching Indexed, then the same grounded answer arriving over JSON, SSE, and WSS.
+└──> Medium: Designing transport-independent RAG gateways: durable bulk ingestion, partial-publish compensation, Redis correlation, SSE lifecycle management, and real-stack validation.

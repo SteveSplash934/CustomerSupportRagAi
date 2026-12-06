@@ -241,8 +241,16 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/v1/files/status/{{task_id}}",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "files", "status", "{{task_id}}"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "files",
+                "status",
+                "{{task_id}}"
+              ]
             },
             "description": "Returns Queued, Embedding, Indexed, or Failed plus attempt and error metadata."
           },
@@ -325,8 +333,15 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/v1/chat/sessions",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "chat", "sessions"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat",
+                "sessions"
+              ]
             },
             "description": "Creates the UUID used by the history and WebSocket chat requests."
           },
@@ -376,6 +391,80 @@
               ]
             },
             "description": "Retrieves conversation history and session status for a given session_id."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Chat Completion (JSON)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"user_prompt\": \"What is the return policy?\",\n  \"stream\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/chat/completions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat",
+                "completions"
+              ]
+            },
+            "description": "Submits a prompt to the RAG agent pipeline and waits for one terminal JSON response."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Chat Completion (SSE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"user_prompt\": \"What is the return policy?\",\n  \"stream\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/chat/completions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat",
+                "completions"
+              ]
+            },
+            "description": "Submits a prompt to the same RAG agent pipeline used by WebSockets and streams status plus the terminal response as Server-Sent Events."
           },
           "response": []
         }
@@ -455,6 +544,46 @@
               ]
             },
             "description": "Simulates a GitHub push webhook event. Pre-request script calculates valid SHA-256 HMAC signature in X-Hub-Signature-256 header."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "GitHub Repository Sync",
+      "item": [
+        {
+          "name": "Queue Full Repository Sync",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repository\": \"SteveSplash934/CustomerSupportRagAi\",\n  \"ref\": \"dev\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/github/sync",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "github",
+                "sync"
+              ]
+            },
+            "description": "Discovers all supported files through the recursive Git Trees API and queues one durable ingestion task per file."
           },
           "response": []
         }

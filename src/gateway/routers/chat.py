@@ -2,23 +2,86 @@ import asyncio
 import json
 import logging
 import uuid
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import StreamingResponse
 
 from src.agent.repository import AgentRepository
+from src.core.config import settings
 from src.core.constants import STREAM_AGENT
 from src.core.database import get_db_session
 from src.core.models.chat import ChatMessage, ChatSession
-from src.core.schemas.chat import WebSocketChatMessage
+from src.core.schemas.chat import ChatCompletionRequest, WebSocketChatMessage
 from src.core.schemas.envelope import SuccessEnvelope
 from src.gateway.dependencies import get_redis_bus
 from src.gateway.websocket_manager import ws_manager
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Chat Engine"])
+
+TERMINAL_AGENT_EVENTS = {"message_delta", "system_action", "error"}
+
+
+async def _dispatch_agent_prompt(
+    redis_bus,
+    session_id: str,
+    user_prompt: str,
+    trace_id: str,
+) -> AsyncIterator[dict]:
+    """Queue one agent prompt and yield status followed by its terminal response."""
+    pubsub = redis_bus.redis.pubsub()
+    channel_name = f"channel:response:{session_id}"
+    await pubsub.subscribe(channel_name)
+    try:
+        await redis_bus.publish_event(
+            STREAM_AGENT,
+            {
+                "session_id": session_id,
+                "user_prompt": user_prompt,
+                "trace_id": trace_id,
+            },
+        )
+        yield {
+            "event": "status",
+            "content": "Searching knowledge base...",
+            "trace_id": trace_id,
+        }
+
+        try:
+            async with asyncio.timeout(settings.CHAT_RESPONSE_TIMEOUT_SECONDS):
+                async for message in pubsub.listen():
+                    if not message or message.get("type") != "message":
+                        continue
+                    raw_data = message.get("data")
+                    if not raw_data:
+                        continue
+                    event = json.loads(raw_data)
+                    if event.get("trace_id") != trace_id:
+                        continue
+                    yield event
+                    if event.get("event") in TERMINAL_AGENT_EVENTS:
+                        return
+        except TimeoutError:
+            yield {
+                "event": "error",
+                "code": "AGENT_RESPONSE_TIMEOUT",
+                "content": "The AI service did not respond before the request timed out.",
+                "trace_id": trace_id,
+            }
+    finally:
+        try:
+            await pubsub.unsubscribe(channel_name)
+        finally:
+            await pubsub.aclose()
+
+
+def _format_sse(event: dict) -> str:
+    event_name = event.get("event", "message")
+    return f"event: {event_name}\ndata: {json.dumps(event)}\n\n"
 
 
 @router.websocket("/ws/v1/chat/{session_id}")
@@ -120,6 +183,60 @@ async def create_chat_session(
             "session_id": session.session_id,
             "status": session.status.value,
             "websocket_path": f"/ws/v1/chat/{session.session_id}",
+        },
+    )
+
+
+@router.post("/api/v1/chat/completions")
+async def create_chat_completion(
+    payload: ChatCompletionRequest,
+    redis_bus=Depends(get_redis_bus),  # noqa: B008
+    db: AsyncSession = Depends(get_db_session),  # noqa: B008
+):
+    """Submit a RAG chat prompt and return JSON or Server-Sent Events."""
+    session_id = str(payload.session_id or uuid.uuid4())
+    session = await AgentRepository(db).get_or_create_session(session_id)
+    trace_id = str(uuid.uuid4())
+    events = _dispatch_agent_prompt(
+        redis_bus,
+        session_id=session.session_id,
+        user_prompt=payload.user_prompt.strip(),
+        trace_id=trace_id,
+    )
+
+    if payload.stream:
+
+        async def stream_events() -> AsyncIterator[str]:
+            async for event in events:
+                yield _format_sse({**event, "session_id": session.session_id})
+
+        return StreamingResponse(
+            stream_events(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    terminal_event: dict | None = None
+    async for event in events:
+        if event.get("event") in TERMINAL_AGENT_EVENTS:
+            terminal_event = event
+
+    terminal_event = terminal_event or {
+        "event": "error",
+        "code": "AGENT_EMPTY_RESPONSE",
+        "content": "The AI service returned no response.",
+        "trace_id": trace_id,
+    }
+    return SuccessEnvelope(
+        message="Chat completion received",
+        data={
+            "session_id": session.session_id,
+            "trace_id": trace_id,
+            **terminal_event,
         },
     )
 

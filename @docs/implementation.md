@@ -2,26 +2,24 @@
 
 ## Overall Progress Summary
 - Total Tasks: 46 (7 phases / 15 major workstreams — checkbox-level count from `@docs/TASKLISTS.md`)
-- Completed: 10
+- Completed: 12
 - In Progress: 0
-- Remaining: 36
+- Remaining: 34
 
 ---
 
 ## 1. Completed Tasks (Done)
 - [x] **Task 1.1 — Extended File Extraction Support (10 Additional Extensions; 19 Total)**: Added `.xml`, `.yaml`, `.yml`, `.jsonl`, `.eml`, `.msg`, `.mbox`, `.sql`, `.xls`, and `.pptx`; added all four parser dependencies; retained centralized NULL-byte sanitization and graceful failures; explicitly excluded `.zip`; added focused extraction tests and live XLSX ingestion verification.
 - [x] **Pre-Task 1.2 — Reliability Hardening**: Added bounded Redis Stream retries, abandoned-message recovery with `XAUTOCLAIM`, dead-letter streams, durable ingestion status tracking, UUID chat sessions, per-message trace correlation, retrieval thresholding, idempotent retry writes, and real-stack smoke coverage.
+- [x] **Task 1.2 — Core Gateway Enhancements**: Added authenticated recursive GitHub repository synchronization with durable per-file ingestion tasks and partial-publish compensation; added JSON and SSE chat completions over the existing agent stream with automatic sessions, strict trace correlation, timeout handling, and deterministic PubSub cleanup; validated HTTPS, SSE, WSS, Markdown, and multilingual PDF ingestion against the live stack.
 
 ## 2. Active Task (In Progress)
-- *(none — Task 1.1 is complete and Task 1.2 has not started)*
+- *(none — Task 1.2 is complete and awaiting commit approval)*
 
 ## 3. Next Up (Queued)
-- [ ] **Task 1.2 — Core Gateway Enhancements**: Bulk GitHub repository synchronization and REST/SSE chat completion. Awaiting explicit authorization.
+- [ ] **Task 2.1 — Frontend Project Setup**: Vite, React, TypeScript, Tailwind CSS, and ShadcnUI foundation.
 
 ## 4. Full Backlog (Remaining)
-- [ ] **1.2** Core Gateway Enhancements
-  - [ ] Bulk Repository Synchronization (`POST /api/v1/github/sync`, GitHub Git Trees API)
-  - [ ] HTTP REST Chat Completion endpoint with SSE streaming (`POST /api/v1/chat/completions`)
 - [ ] **2.1** Frontend Project Setup (Vite + React + TS via Bun, Tailwind, ShadcnUI primitives)
 - [ ] **2.2** Customer-Facing Web Chat Widget (WS, token streaming, Markdown, reconnection, escalation banners)
 - [ ] **2.3** Admin Knowledge Base & Document Manager (upload dropzone, chunk table, GitOps repo manager)

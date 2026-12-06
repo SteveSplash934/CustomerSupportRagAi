@@ -72,6 +72,13 @@ class Settings(BaseSettings):
         default="",
         description="SHA-256 HMAC secret key for validating GitHub webhook payloads",
     )
+    GITHUB_TOKEN: str = Field(
+        default="",
+        description="Optional GitHub token used for repository synchronization",
+    )
+
+    # Gateway response streaming
+    CHAT_RESPONSE_TIMEOUT_SECONDS: float = Field(default=90.0, gt=0.0, le=300.0)
 
     # Vector Settings
     VECTOR_DIMENSION: int = Field(
