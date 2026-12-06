@@ -44,9 +44,10 @@ Expand `src/ingestion/parser/extractors.py` and `IngestionWorker` to support 11 
 **Stack**: **ReactJS + Vite + Bun + Tailwind CSS + ShadcnUI**
 
 #### 2.1 Project Setup & Foundation
-- [ ] Initialize frontend application using `bun create vite` with React and TypeScript.
-- [ ] Configure Tailwind CSS, PostCSS, and initialize the `@shadcn/ui` component library.
-- [ ] Install core ShadcnUI primitives: `Button`, `Dialog`, `ScrollArea`, `Badge`, `Table`, `Tabs`, `Input`, `Card`, `DropdownMenu`, `Sheet`.
+- [x] Initialize frontend application in `frontend/` using `bun create vite` with React and strict TypeScript.
+- [x] Configure Tailwind CSS v4 through the official Vite plugin and initialize the `@shadcn/ui` component library.
+- [x] Install core ShadcnUI primitives: `Button`, `Dialog`, `ScrollArea`, `Badge`, `Table`, `Tabs`, `Input`, `Card`, `DropdownMenu`, `Sheet`.
+- Established typed environment/API boundaries, TanStack Query hooks, responsive routing/layout, Google Fonts, Lucide icons, tests, linting, formatting, and production builds.
 
 #### 2.2 Customer-Facing Web Chat Widget
 - [ ] Embeddable, responsive WebSocket chat window connecting to `/ws/v1/chat/{session_id}`.
