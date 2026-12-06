@@ -33,6 +33,8 @@ class Settings(BaseSettings):
         default="redis://localhost:16380/0",
         description="Redis connection URL for pub/sub and stream queues",
     )
+    STREAM_MAX_ATTEMPTS: int = Field(default=3, ge=1)
+    STREAM_CLAIM_IDLE_MS: int = Field(default=30_000, ge=1_000)
 
     # OpenRouter API (Inference & Embeddings)
     OPENROUTER_API_KEY: str = Field(
@@ -76,6 +78,7 @@ class Settings(BaseSettings):
         default=2048,
         description="Vector dimension matching the configured embedding model",
     )
+    RETRIEVAL_MIN_SIMILARITY: float = Field(default=0.20, ge=0.0, le=1.0)
 
 
 settings = Settings()

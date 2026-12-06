@@ -31,3 +31,18 @@
 ├──> LinkedIn: Problem ➔ queued uploads returned 201 while downstream embeddings failed; solution ➔ inspect each event boundary, validate vector dimensions, publish terminal errors, and test the real cross-process path.
 ├──> TikTok / Instagram Reels: Show XLSX upload → two OpenRouter embedding 200s → PostgreSQL chunks → grounded WSS answer, then contrast it with the original HTTP 410 log.
 └──> Medium: Deep dive on debugging event-driven RAG systems: accepted versus indexed semantics, Redis Streams/PubSub boundaries, retired model failures, and full-path WebSocket regression testing.
+
+## 2026-12-06 - Reliability Hardening Before Gateway Expansion
+
+### [ Raw Dev Note ]
+- Added bounded retry attempts and `XAUTOCLAIM` recovery to ingestion and agent Redis Stream workers, with exhausted events retained in dedicated dead-letter streams and structured error metadata.
+- Added durable ingestion task states (`Queued`, `Embedding`, `Indexed`, and `Failed`) exposed through a status endpoint, plus idempotent chat writes for safe message retries.
+- Introduced server-created UUID chat sessions and unique trace UUIDs per prompt, persisted across user and assistant messages and propagated through WebSocket status, response, escalation, and failure events.
+- Added configurable retrieval similarity filtering and expanded unit, integration, migration, Postman, and real-stack smoke coverage.
+- Kept Task 1.2 unstarted until this reliability package was reviewed and approved.
+
+### Content Generation Pipeline:
+├──> X / Threads: Redis consumer groups are not reliable by default if abandoned pending messages are never reclaimed—pair bounded retries with `XAUTOCLAIM` and a DLQ.
+├──> LinkedIn: Problem ➔ accepted events could become invisible after worker failure; solution ➔ durable states, reclaimable deliveries, idempotency keys, and terminal error events.
+├──> TikTok / Instagram Reels: Show an abandoned Redis event being reclaimed, retried, and either completed or archived with its error metadata.
+└──> Medium: Reliability patterns for event-driven RAG: delivery recovery, bounded retries, status models, trace correlation, idempotency, and real-stack verification.

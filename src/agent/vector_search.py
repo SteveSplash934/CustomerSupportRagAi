@@ -1,7 +1,10 @@
 import logging
 from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
 from src.core.models.document import DocumentChunk
 
 logger = logging.getLogger(__name__)
@@ -17,12 +20,10 @@ class VectorSearchEngine:
         self, prompt_embedding: list[float], limit: int = 10
     ) -> list[tuple[DocumentChunk, float]]:
         """Executes top-k similarity search using cosine distance operator (<=>) and logs distance scores."""
-        distance_expr = DocumentChunk.embedding.cosine_distance(prompt_embedding).label("distance")
-        stmt = (
-            select(DocumentChunk, distance_expr)
-            .order_by(distance_expr)
-            .limit(limit)
+        distance_expr = DocumentChunk.embedding.cosine_distance(prompt_embedding).label(
+            "distance"
         )
+        stmt = select(DocumentChunk, distance_expr).order_by(distance_expr).limit(limit)
         result = await self.db.execute(stmt)
         rows = list(result.all())
 
@@ -35,7 +36,14 @@ class VectorSearchEngine:
                 f"Chunk ID: {chunk.id:3d} | File: {chunk.file_path[:40]:40s} | "
                 f"Distance: {distance:.4f} | Similarity: {similarity * 100:.1f}%"
             )
-            retrieved_items.append((chunk, float(distance)))
+            if similarity >= settings.RETRIEVAL_MIN_SIMILARITY:
+                retrieved_items.append((chunk, float(distance)))
+            else:
+                logger.info(
+                    "Excluded chunk %s below %.1f%% similarity threshold",
+                    chunk.id,
+                    settings.RETRIEVAL_MIN_SIMILARITY * 100,
+                )
 
         logger.info("===============================================================")
         return retrieved_items

@@ -92,6 +92,9 @@ This platform resolves those issues through an event-driven, 3-tier microservice
 - **Autonomous Live Escalation**: Native LLM tool calling triggers the `escalate_to_human` routing action whenever an inquiry cannot be answered from the documentation or when explicitly requested by the customer.
 - **Distributed Circuit Breaking**: Monitors external inference calls and transitions across `CLOSED`, `OPEN`, and `HALF_OPEN` states. Upon reaching failure thresholds (e.g., HTTP 429 or 500 errors), it short-circuits calls and executes immediate human escalation fallbacks without dropping active client sessions.
 - **Cross-Process WebSocket Broadcasting**: Uses Redis Streams for incoming task dispatching and Redis PubSub channels (`channel:response:{session_id}`) to stream assistant tokens and system actions from decoupled background workers back to the edge Gateway WebSocket clients.
+- **Recoverable Stream Processing**: Workers reclaim abandoned deliveries with `XAUTOCLAIM`, retry failures with bounded attempt counters, and archive exhausted events with structured error metadata in dedicated dead-letter streams.
+- **Durable Ingestion Status**: Every upload receives a task UUID whose `Queued`, `Embedding`, `Indexed`, or `Failed` state can be queried at `GET /api/v1/files/status/{task_id}`.
+- **Correlated Chat Sessions**: `POST /api/v1/chat/sessions` creates a session UUID; every prompt inside that session receives its own trace UUID, persisted with chat history and returned in socket events.
 
 ---
 
@@ -254,9 +257,6 @@ CustomerSupportRagAi/
 â”œâ”€â”€ alembic.ini                  # Alembic database migration configuration
 â”œâ”€â”€ docker-compose.yml           # Multi-container Docker definitions (pgvector, Redis, MinIO)
 â”œâ”€â”€ pyproject.toml               # Python project configuration, dependencies, and tools
-â”œâ”€â”€ run.bat                      # Windows runner script for Gateway Service
-â”œâ”€â”€ run_agent.bat                # Windows runner script for Agent Worker
-â”œâ”€â”€ run_ingestion.bat            # Windows runner script for Ingestion Worker
 â”œâ”€â”€ alembic/                     # Database schema migrations
 â”‚   â”œâ”€â”€ env.py                   # Async migration engine setup with pgvector registration
 â”‚   â””â”€â”€ versions/
@@ -432,9 +432,10 @@ Ensure your PostgreSQL container is running, then apply the migrations:
 alembic upgrade head
 ```
 
-This migration applies two sequential revisions:
+This migration applies three sequential revisions:
 1. `001_initial_pgvector`: Creates the `vector` extension and initializes the `chat_sessions`, `chat_messages`, and `document_chunks` tables.
 2. `002_vector_2048`: Upgrades `document_chunks.embedding` to `HALFVEC(2048)` and builds the HNSW index using `halfvec_cosine_ops`.
+3. `003_reliability_tracking`: Adds ingestion task status records, UUID chat sessions, per-message trace IDs, retry metadata, and idempotency constraints.
 
 ### 8.5 Running the Microservices
 
@@ -442,29 +443,17 @@ CustomerSupportRagAi requires three concurrent processes. Open three separate te
 
 #### Process 1: Gateway Service (FastAPI)
 ```bash
-# Using uv:
 uv run uvicorn src.gateway.main:app --reload --host 0.0.0.0 --port 18100
-
-# Or on Windows using batch runner:
-.\run.bat
 ```
 
 #### Process 2: Ingestion Worker
 ```bash
-# Using uv:
 uv run python -m src.ingestion.worker
-
-# Or on Windows using batch runner:
-.\run_ingestion.bat
 ```
 
 #### Process 3: Agent Worker
 ```bash
-# Using uv:
 uv run python -m src.agent.worker
-
-# Or on Windows using batch runner:
-.\run_agent.bat
 ```
 
 #### Verification
@@ -560,6 +549,9 @@ The application reads its configuration via `pydantic-settings` in `src/core/con
 | `INFERENCE_MODEL` | String | No | `google/gemma-4-26b-a4b` | OpenRouter model slug for conversational completion. |
 | `EMBEDDING_MODEL` | String | No | `nvidia/nemotron-3.5-embed-1b:free` | OpenRouter model slug for 2048-dim vector embeddings. |
 | `VECTOR_DIMENSION` | Integer| No | `2048` | Dimension count matching the embedding model output. |
+| `RETRIEVAL_MIN_SIMILARITY` | Float | No | `0.20` | Minimum cosine similarity required before a retrieved chunk enters the LLM context. |
+| `STREAM_MAX_ATTEMPTS` | Integer | No | `3` | Maximum processing attempts before an event is archived in its dead-letter stream. |
+| `STREAM_CLAIM_IDLE_MS` | Integer | No | `30000` | Pending idle time before another worker may recover an abandoned event with `XAUTOCLAIM`. |
 | `GITHUB_WEBHOOK_SECRET` | String | No | *(Empty string)* | Plain text secret used to verify incoming GitHub webhooks. |
 
 ---
@@ -835,6 +827,16 @@ uv run pytest
   ```bash
   uv run pytest tests/integration/test_chaos_resilience.py
   ```
+
+#### Real-stack smoke test
+
+With Docker and the Gateway, Ingestion Worker, and Agent Worker running, verify HTTPS, upload/status tracking, PostgreSQL indexing, UUID session creation, WSS, per-message trace correlation, retrieval, and completion:
+
+```bash
+uv run python tests/smoke/real_stack_smoke.py
+```
+
+The script defaults to the local self-signed certificate (`VERIFY_TLS=false`). Set `VERIFY_TLS=true` when the localhost certificate is trusted.
 
 ### 14.2 Load Testing with Locust
 

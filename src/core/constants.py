@@ -1,8 +1,10 @@
-﻿from enum import Enum
+from enum import Enum
 
 # Redis Stream Keys
 STREAM_INGESTION = "stream:ingestion"
 STREAM_AGENT = "stream:agent"
+STREAM_INGESTION_DLQ = "stream:ingestion:dlq"
+STREAM_AGENT_DLQ = "stream:agent:dlq"
 
 # Consumer Group Names
 INGESTION_CONSUMER_GROUP = "group:ingestion"

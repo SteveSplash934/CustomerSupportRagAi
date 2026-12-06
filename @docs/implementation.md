@@ -10,6 +10,7 @@
 
 ## 1. Completed Tasks (Done)
 - [x] **Task 1.1 — Extended File Extraction Support (10 Additional Extensions; 19 Total)**: Added `.xml`, `.yaml`, `.yml`, `.jsonl`, `.eml`, `.msg`, `.mbox`, `.sql`, `.xls`, and `.pptx`; added all four parser dependencies; retained centralized NULL-byte sanitization and graceful failures; explicitly excluded `.zip`; added focused extraction tests and live XLSX ingestion verification.
+- [x] **Pre-Task 1.2 — Reliability Hardening**: Added bounded Redis Stream retries, abandoned-message recovery with `XAUTOCLAIM`, dead-letter streams, durable ingestion status tracking, UUID chat sessions, per-message trace correlation, retrieval thresholding, idempotent retry writes, and real-stack smoke coverage.
 
 ## 2. Active Task (In Progress)
 - *(none — Task 1.1 is complete and Task 1.2 has not started)*
