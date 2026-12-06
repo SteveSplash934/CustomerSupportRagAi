@@ -61,3 +61,17 @@
 ├──> LinkedIn: Problem ➔ repository onboarding required a push event; solution ➔ recursive Git tree discovery, durable per-file tasks, authenticated raw downloads, and the same reliable ingestion stream.
 ├──> TikTok / Instagram Reels: Show one GitHub sync discovering five files, four multilingual PDFs reaching Indexed, then the same grounded answer arriving over JSON, SSE, and WSS.
 └──> Medium: Designing transport-independent RAG gateways: durable bulk ingestion, partial-publish compensation, Redis correlation, SSE lifecycle management, and real-stack validation.
+
+## 2026-12-06 - Mature Frontend Foundation and Responsive Operations Shell
+
+### [ Raw Dev Note ]
+- Created the frontend entirely under `frontend/` with React, strict TypeScript, Vite, and Bun; configured Tailwind CSS v4 using its native Vite integration and initialized Shadcn/UI with all required primitives.
+- Replaced the generated demo with a mobile-responsive operations console, accessible desktop/mobile navigation, product-area route boundaries, a live platform-health dashboard, Lucide icons, and self-hosted Manrope/DM Sans fonts from the Google Fonts catalog.
+- Added typed and validated browser configuration, API envelope contracts, a reusable timeout/error-aware HTTP client, Gateway service modules, TanStack Query providers/hooks, and degraded-health response support.
+- Established Vitest/Testing Library, Oxlint, Prettier with Tailwind class ordering, strict production type-checking, and documented local commands and architecture boundaries for Tasks 2.2–2.4.
+
+### Content Generation Pipeline:
+├──> X / Threads: A frontend foundation is more than a Vite scaffold—define typed API boundaries, server-state ownership, route modules, accessibility, and quality gates before feature velocity creates coupling.
+├──> LinkedIn: Problem ➔ starter templates become difficult to evolve; solution ➔ feature boundaries, validated configuration, reusable clients/hooks, responsive primitives, and explicit test/build contracts from day one.
+├──> TikTok / Instagram Reels: Show the generated starter transforming into a responsive support operations shell, then run the build, test, lint, and format gates.
+└──> Medium: Building a maintainable React foundation for an event-driven RAG platform with Tailwind v4, Shadcn/UI, TanStack Query, typed API contracts, and mobile-first layout architecture.
