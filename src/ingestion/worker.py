@@ -3,12 +3,14 @@ import json
 import logging
 import signal
 import uuid
+from urllib.parse import quote
 
 import httpx
 
 from src.core.adapters.minio_adapter import MinIOAdapter
 from src.core.adapters.openrouter_adapter import OpenRouterAdapter
 from src.core.adapters.redis_bus_adapter import RedisBusAdapter
+from src.core.config import settings
 from src.core.constants import (
     INGESTION_CONSUMER_GROUP,
     STREAM_INGESTION,
@@ -93,6 +95,10 @@ class IngestionWorker:
                 await self._process_manual_upload(task)
             elif source_type == "github_webhook":
                 await self._process_github_webhook(task)
+            elif source_type == "github_sync":
+                await self._process_github_sync(task)
+            else:
+                raise ValueError(f"Unsupported ingestion source type: {source_type}")
 
             await self._update_task_status(task_id, IngestionStatus.INDEXED, task)
             # Acknowledge only after durable status persistence succeeds.
@@ -226,6 +232,33 @@ class IngestionWorker:
                     logger.error(
                         f"Failed to fetch '{file_path}' from GitHub API ({res.status_code}): {res.text}"
                     )
+
+    async def _process_github_sync(self, task: dict) -> None:
+        repository_name = task.get("repository_name")
+        file_path = task.get("file_path", "")
+        ref = task.get("ref", "main")
+        if not repository_name or not DocumentExtractor.is_supported(file_path):
+            raise ValueError("GitHub sync task is missing a supported repository file")
+
+        headers = {
+            "Accept": "application/vnd.github.v3.raw",
+            "User-Agent": "CustomerSupportRagAi-GitOps",
+        }
+        if settings.GITHUB_TOKEN:
+            headers["Authorization"] = f"Bearer {settings.GITHUB_TOKEN}"
+
+        encoded_path = quote(file_path, safe="/")
+        api_url = (
+            f"https://api.github.com/repos/{repository_name}/contents/{encoded_path}"
+        )
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            response = await client.get(api_url, headers=headers, params={"ref": ref})
+            response.raise_for_status()
+
+        extracted_text = DocumentExtractor.extract_text(file_path, response.content)
+        if not extracted_text:
+            raise ValueError(f"GitHub file '{file_path}' yielded empty content")
+        await self._ingest_markdown_content(repository_name, file_path, extracted_text)
 
     async def _ingest_markdown_content(
         self, repository_name: str, file_path: str, raw_text: str

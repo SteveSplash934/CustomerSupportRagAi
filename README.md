@@ -553,6 +553,8 @@ The application reads its configuration via `pydantic-settings` in `src/core/con
 | `STREAM_MAX_ATTEMPTS` | Integer | No | `3` | Maximum processing attempts before an event is archived in its dead-letter stream. |
 | `STREAM_CLAIM_IDLE_MS` | Integer | No | `30000` | Pending idle time before another worker may recover an abandoned event with `XAUTOCLAIM`. |
 | `GITHUB_WEBHOOK_SECRET` | String | No | *(Empty string)* | Plain text secret used to verify incoming GitHub webhooks. |
+| `GITHUB_TOKEN` | String | No | *(Empty string)* | Optional GitHub token for private repositories or higher API rate limits during bulk sync. |
+| `CHAT_RESPONSE_TIMEOUT_SECONDS` | Float | No | `90` | Maximum wait for a terminal agent event from REST or SSE chat completion requests. |
 
 ---
 
@@ -593,9 +595,11 @@ Every REST API endpoint enforces a strict JSON envelope to ensure predictable cl
 |---|---|---|---|---|---|
 | `GET` | `/api/v1/health` | Comprehensive health check for DB, Redis, MinIO, and OpenRouter. | None | None | `200 OK` (or `500` if degraded) |
 | `POST` | `/api/v1/webhooks/github` | GitOps webhook for GitHub push notifications. | `X-Hub-Signature-256`, `X-GitHub-Event: push` | JSON GitHub Payload | `202 Accepted` |
+| `POST` | `/api/v1/github/sync` | Recursively discovers and queues supported repository files. | Optional `GITHUB_TOKEN` server configuration | JSON: `repository`, `ref` | `202 Accepted` |
 | `POST` | `/api/v1/files/upload` | Upload a document to MinIO and queue it for vector ingestion. | None | `multipart/form-data` (`file`) | `201 Created` |
 | `GET` | `/api/v1/files/list` | Returns paginated vector chunks from `document_chunks`. | None | Query: `?limit=20&offset=0` | `200 OK` |
 | `GET` | `/api/v1/chat/history` | Fetches historical messages for an existing session. | None | Query: `?session_id=<UUID>` | `200 OK` |
+| `POST` | `/api/v1/chat/completions` | Returns a RAG answer as JSON or Server-Sent Events. | None | JSON: `user_prompt`, optional `session_id`, `stream` | `200 OK` |
 | `WS` | `/ws/v1/chat/{session_id}`| Real-time bi-directional chat socket. | None | JSON frames over WebSocket | `101 Switching Protocols` |
 
 #### Endpoint Details
@@ -649,6 +653,29 @@ Every REST API endpoint enforces a strict JSON envelope to ensure predictable cl
 **3. GitHub Webhook (`POST /api/v1/webhooks/github`)**
 - Header requirement: `X-Hub-Signature-256: sha256=<hex_digest>`.
 - Invalid signatures return `403 Forbidden`. Valid requests return `202 Accepted` immediately, offloading download, chunking, and embedding to the background worker.
+
+**4. Bulk GitHub Sync (`POST /api/v1/github/sync`)**
+
+```json
+{
+  "repository": "owner/repository",
+  "ref": "main"
+}
+```
+
+The Gateway reads the recursive Git tree, filters blobs through the same 19-format ingestion allowlist, creates a durable task for each supported file, and queues each task independently. Configure `GITHUB_TOKEN` for private repositories.
+
+**5. REST/SSE Chat Completion (`POST /api/v1/chat/completions`)**
+
+```json
+{
+  "user_prompt": "What is the return policy?",
+  "session_id": "04d24a14-4aa0-4a1d-8793-78fe04bf84b2",
+  "stream": true
+}
+```
+
+When `stream` is `false`, the endpoint waits for the terminal agent event and returns a normal success envelope. When `stream` is `true`, it returns `text/event-stream` events such as `status`, `message_delta`, `system_action`, or `error`. The session is created automatically when `session_id` is omitted.
 
 ### 11.3 Real-Time WebSocket Interface
 
@@ -836,7 +863,7 @@ With Docker and the Gateway, Ingestion Worker, and Agent Worker running, verify 
 uv run python tests/smoke/real_stack_smoke.py
 ```
 
-The script defaults to the local self-signed certificate (`VERIFY_TLS=false`). Set `VERIFY_TLS=true` when the localhost certificate is trusted.
+The script defaults to the local self-signed certificate (`VERIFY_TLS=false`) and the small public `octocat/Spoon-Knife` fixture. Set `VERIFY_TLS=true` when the localhost certificate is trusted. Override the GitHub fixture with `SMOKE_GITHUB_REPOSITORY` and `SMOKE_GITHUB_REF`; use `SMOKE_SKIP_GITHUB=true` to test only upload/chat transports. Strict successful indexing and chat responses are required by default. Set `SMOKE_ALLOW_PROVIDER_RATE_LIMIT=true` only when deliberately validating exhausted-provider retry and DLQ behavior.
 
 ### 14.2 Load Testing with Locust
 

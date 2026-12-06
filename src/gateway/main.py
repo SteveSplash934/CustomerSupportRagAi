@@ -1,12 +1,13 @@
 import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from src.core.config import settings
-from src.core.schemas.envelope import ErrorEnvelope, ErrorDetail
+from src.core.schemas.envelope import ErrorDetail, ErrorEnvelope
 from src.gateway.middlewares.trace_id import TraceIDMiddleware
-from src.gateway.routers import health, webhooks, files, chat
+from src.gateway.routers import chat, files, github, health, webhooks
 
 logging.basicConfig(level=settings.LOG_LEVEL)
 logger = logging.getLogger("gateway")
@@ -34,6 +35,7 @@ app.include_router(health.router)
 app.include_router(webhooks.router)
 app.include_router(files.router)
 app.include_router(chat.router)
+app.include_router(github.router)
 
 
 @app.exception_handler(Exception)

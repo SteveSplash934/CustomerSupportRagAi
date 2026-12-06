@@ -31,10 +31,10 @@ Expand `src/ingestion/parser/extractors.py` and `IngestionWorker` to support 11 
   - Implement unit test suites and sample file fixtures in `tests/unit/test_document_extractors.py` for all 11 formats.
 
 #### 1.2 Core Gateway Enhancements
-- [ ] **Bulk Repository Synchronization (`POST /api/v1/github/sync`)**:
+- [x] **Bulk Repository Synchronization (`POST /api/v1/github/sync`)**:
   - Implement a recursive repository crawler using the GitHub Git Trees API (`/git/trees/{branch}?recursive=1`).
   - Batch-queue discovered documentation files into `stream:ingestion` for initial repository onboarding without requiring a `git push`.
-- [ ] **HTTP REST Chat Completion Endpoint (`POST /api/v1/chat/completions`)**:
+- [x] **HTTP REST Chat Completion Endpoint (`POST /api/v1/chat/completions`)**:
   - Implement a standard REST fallback endpoint supporting Server-Sent Events (SSE) streaming alongside the WebSocket interface.
 
 ---
