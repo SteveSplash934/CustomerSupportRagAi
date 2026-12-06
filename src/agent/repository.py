@@ -1,7 +1,9 @@
 import logging
 import uuid
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.constants import MessageRole, SessionStatus
 from src.core.models.chat import ChatMessage, ChatSession
 
@@ -63,6 +65,7 @@ class AgentRepository:
         role: MessageRole,
         content: str,
         tool_call_id: str | None = None,
+        trace_id: uuid.UUID | None = None,
     ) -> ChatMessage:
         """Appends a new interaction turn to chat_messages."""
         session = await self.get_or_create_session(session_id)
@@ -71,8 +74,28 @@ class AgentRepository:
             role=role,
             content=content,
             tool_call_id=tool_call_id,
+            trace_id=trace_id,
         )
         self.db.add(message)
         await self.db.commit()
         await self.db.refresh(message)
         return message
+
+    async def append_message_once(
+        self,
+        session_id: str,
+        role: MessageRole,
+        content: str,
+        trace_id: uuid.UUID,
+    ) -> ChatMessage:
+        """Persist one role per traced turn, making stream retries idempotent."""
+        session = await self.get_or_create_session(session_id)
+        stmt = select(ChatMessage).where(
+            ChatMessage.session_id == session.id,
+            ChatMessage.trace_id == trace_id,
+            ChatMessage.role == role,
+        )
+        existing = (await self.db.execute(stmt)).scalar_one_or_none()
+        if existing:
+            return existing
+        return await self.append_message(session_id, role, content, trace_id=trace_id)

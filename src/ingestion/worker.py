@@ -2,13 +2,21 @@ import asyncio
 import json
 import logging
 import signal
+import uuid
+
 import httpx
 
 from src.core.adapters.minio_adapter import MinIOAdapter
 from src.core.adapters.openrouter_adapter import OpenRouterAdapter
 from src.core.adapters.redis_bus_adapter import RedisBusAdapter
-from src.core.constants import INGESTION_CONSUMER_GROUP, STREAM_INGESTION
+from src.core.constants import (
+    INGESTION_CONSUMER_GROUP,
+    STREAM_INGESTION,
+    STREAM_INGESTION_DLQ,
+    IngestionStatus,
+)
 from src.core.database import AsyncSessionLocal
+from src.core.models.document import IngestionTask
 from src.ingestion.parser.extractors import DocumentExtractor
 from src.ingestion.parser.markdown_parser import StructuralMarkdownParser
 from src.ingestion.repository import IngestionRepository
@@ -40,6 +48,11 @@ class IngestionWorker:
 
         while self.running:
             try:
+                abandoned = await self.redis_bus.claim_abandoned(
+                    STREAM_INGESTION, INGESTION_CONSUMER_GROUP, self.consumer_name
+                )
+                for message_id, message_data in abandoned:
+                    await self.process_task(message_id, message_data)
                 response = await self.redis_bus.redis.xreadgroup(  # type: ignore
                     groupname=INGESTION_CONSUMER_GROUP,
                     consumername=self.consumer_name,
@@ -59,8 +72,8 @@ class IngestionWorker:
             except asyncio.CancelledError:
                 logger.info("Worker loop cancelled.")
                 break
-            except Exception as e:
-                logger.error(f"Error in Ingestion Worker loop: {e}", exc_info=True)
+            except Exception:
+                logger.exception("Error in Ingestion Worker loop")
                 await asyncio.sleep(1.0)
 
     async def process_task(self, message_id: str, message_data: dict) -> None:
@@ -74,37 +87,81 @@ class IngestionWorker:
             logger.info(
                 f"Processing ingestion task [{task_id}] from {source_type} (Trace ID: {trace_id})"
             )
+            await self._update_task_status(task_id, IngestionStatus.EMBEDDING, task)
 
             if source_type == "manual_upload":
                 await self._process_manual_upload(task)
             elif source_type == "github_webhook":
                 await self._process_github_webhook(task)
 
-            # Acknowledge Redis Stream message
+            await self._update_task_status(task_id, IngestionStatus.INDEXED, task)
+            # Acknowledge only after durable status persistence succeeds.
             await self.redis_bus.redis.xack(  # type: ignore
                 STREAM_INGESTION, INGESTION_CONSUMER_GROUP, message_id
             )
             logger.info(f"Task [{task_id}] completed successfully.")
 
-        except Exception as e:
-            logger.error(
-                f"Failed to process ingestion task {message_id}: {e}", exc_info=True
+        except Exception as error:
+            logger.exception(f"Failed to process ingestion task {message_id}")
+            raw_payload = message_data.get("data", "{}")
+            try:
+                task = json.loads(raw_payload)
+            except json.JSONDecodeError:
+                task = {"raw_payload": raw_payload}
+            dead_lettered, attempt_count = await self.redis_bus.retry_or_dead_letter(
+                stream_name=STREAM_INGESTION,
+                group_name=INGESTION_CONSUMER_GROUP,
+                dead_letter_stream=STREAM_INGESTION_DLQ,
+                message_id=message_id,
+                payload=task,
+                error=error,
             )
+            await self._update_task_status(
+                task.get("task_id"),
+                IngestionStatus.FAILED if dead_lettered else IngestionStatus.QUEUED,
+                task,
+                attempt_count=attempt_count,
+                error=error,
+            )
+
+    async def _update_task_status(
+        self,
+        task_id: str | None,
+        status: IngestionStatus,
+        task: dict,
+        *,
+        attempt_count: int | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        if not task_id:
+            return
+        async with AsyncSessionLocal() as session:
+            record = await session.get(IngestionTask, uuid.UUID(task_id))
+            if not record:
+                record = IngestionTask(
+                    task_id=uuid.UUID(task_id),
+                    file_path=task.get("file_path", "unknown"),
+                )
+                session.add(record)
+            record.status = status
+            if attempt_count is not None:
+                record.attempt_count = attempt_count
+            record.error_type = type(error).__name__ if error else None
+            record.error_message = str(error) if error else None
+            await session.commit()
 
     async def _process_manual_upload(self, task: dict) -> None:
         file_path = task.get("file_path", "")
         repository_name = task.get("repository_name", "manual_uploads")
 
         if not DocumentExtractor.is_supported(file_path):
-            logger.warning(f"File '{file_path}' has unsupported format. Skipping.")
-            return
+            raise ValueError(f"File '{file_path}' has unsupported format")
 
         file_bytes = await self.minio_adapter.download_file(file_path)
         raw_text = DocumentExtractor.extract_text(file_path, file_bytes)
 
         if not raw_text:
-            logger.warning(f"File '{file_path}' yielded empty content. Skipping.")
-            return
+            raise ValueError(f"File '{file_path}' yielded empty content")
 
         await self._ingest_markdown_content(repository_name, file_path, raw_text)
 
@@ -139,7 +196,8 @@ class IngestionWorker:
 
         # 2. Handle Added & Modified Files
         files_to_process = [
-            f for f in added_files.union(modified_files)
+            f
+            for f in added_files.union(modified_files)
             if DocumentExtractor.is_supported(f)
         ]
 
@@ -157,7 +215,9 @@ class IngestionWorker:
                 res = await client.get(api_url, headers=headers, params=params)
 
                 if res.status_code == 200 and res.content:
-                    extracted_text = DocumentExtractor.extract_text(file_path, res.content)
+                    extracted_text = DocumentExtractor.extract_text(
+                        file_path, res.content
+                    )
                     if extracted_text:
                         await self._ingest_markdown_content(
                             repository_name, file_path, extracted_text
@@ -171,16 +231,12 @@ class IngestionWorker:
         self, repository_name: str, file_path: str, raw_text: str
     ) -> None:
         parsed_chunks = self.parser.parse(raw_text)
-        logger.info(
-            f"Parsed '{file_path}' into {len(parsed_chunks)} structural chunks"
-        )
+        logger.info(f"Parsed '{file_path}' into {len(parsed_chunks)} structural chunks")
 
         chunks_with_vectors: list[tuple[str, list[float]]] = []
         for chunk in parsed_chunks:
             clean_content = chunk.content.replace("\x00", "")
-            embedding = await self.openrouter_adapter.generate_embedding(
-                clean_content
-            )
+            embedding = await self.openrouter_adapter.generate_embedding(clean_content)
             chunks_with_vectors.append((clean_content, embedding))
 
         async with AsyncSessionLocal() as session:

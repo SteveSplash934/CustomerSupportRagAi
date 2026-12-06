@@ -1,5 +1,11 @@
+from unittest.mock import AsyncMock
+
 import pytest
-from src.agent.circuit_breaker import CircuitBreakerOpenException, DistributedCircuitBreaker
+
+from src.agent.circuit_breaker import (
+    CircuitBreakerOpenException,
+    DistributedCircuitBreaker,
+)
 from src.agent.prompts import build_system_prompt
 from src.agent.vector_search import VectorSearchEngine
 from src.core.models.document import DocumentChunk
@@ -21,6 +27,26 @@ def test_vector_search_context_builder():
     assert "Documentation Excerpt 1" in context
     assert "Refunds are allowed within 30 days." in context
     assert "Source: billing.md" in context
+
+
+@pytest.mark.asyncio
+async def test_vector_search_excludes_chunks_below_similarity_threshold(monkeypatch):
+    chunk = DocumentChunk(
+        id=2,
+        repository_name="docs",
+        file_path="unrelated.md",
+        content="Unrelated content",
+        embedding=[0.0] * 2048,
+    )
+    result = type("Result", (), {"all": lambda self: [(chunk, 0.81)]})()
+    db = type("Database", (), {"execute": AsyncMock(return_value=result)})()
+    monkeypatch.setattr(
+        "src.agent.vector_search.settings.RETRIEVAL_MIN_SIMILARITY", 0.20
+    )
+
+    items = await VectorSearchEngine(db).search_similar_chunks([0.0] * 2048)
+
+    assert items == []
 
 
 def test_system_prompt_builder_structure():

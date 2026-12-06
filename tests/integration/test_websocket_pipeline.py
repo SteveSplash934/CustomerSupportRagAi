@@ -1,5 +1,6 @@
-﻿import asyncio
+import asyncio
 import json
+import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -61,8 +62,12 @@ def test_websocket_forwards_status_and_agent_pubsub_response():
     app.dependency_overrides[get_redis_bus] = lambda: redis_bus
     try:
         with (
+            patch(
+                "src.gateway.routers.chat.AgentRepository.get_or_create_session",
+                new=AsyncMock(return_value=SimpleNamespace()),
+            ),
             TestClient(app) as client,
-            client.websocket_connect("/ws/v1/chat/websocket-test-session") as socket,
+            client.websocket_connect(f"/ws/v1/chat/{uuid.uuid4()}") as socket,
         ):
             socket.send_json({"user_prompt": "What is the return policy?"})
             responses = [socket.receive_json(), socket.receive_json()]
@@ -72,6 +77,8 @@ def test_websocket_forwards_status_and_agent_pubsub_response():
             "message_delta",
         }
         assert redis_bus.events[0][1]["user_prompt"] == "What is the return policy?"
+        assert uuid.UUID(redis_bus.events[0][1]["session_id"])
+        assert uuid.UUID(redis_bus.events[0][1]["trace_id"])
     finally:
         app.dependency_overrides.clear()
 
@@ -81,8 +88,12 @@ def test_websocket_rejects_invalid_json_without_disconnect():
     app.dependency_overrides[get_redis_bus] = lambda: redis_bus
     try:
         with (
+            patch(
+                "src.gateway.routers.chat.AgentRepository.get_or_create_session",
+                new=AsyncMock(return_value=SimpleNamespace()),
+            ),
             TestClient(app) as client,
-            client.websocket_connect("/ws/v1/chat/websocket-test-session") as socket,
+            client.websocket_connect(f"/ws/v1/chat/{uuid.uuid4()}") as socket,
         ):
             socket.send_text("")
             error = socket.receive_json()
@@ -99,6 +110,7 @@ async def test_agent_publishes_terminal_error_when_embedding_fails():
     worker.redis_bus.redis = SimpleNamespace(
         publish=AsyncMock(return_value=1),
         xack=AsyncMock(return_value=1),
+        xadd=AsyncMock(return_value="2-0"),
     )
     worker.openrouter_adapter.generate_embedding = AsyncMock(
         side_effect=RuntimeError("embedding provider unavailable")
@@ -114,12 +126,15 @@ async def test_agent_publishes_terminal_error_when_embedding_fails():
             {
                 "session_id": "failed-agent-session",
                 "user_prompt": "Help me",
-                "trace_id": "trace-1",
+                "trace_id": str(uuid.uuid4()),
+                "attempt_count": 2,
             }
         )
     }
     with (
-        patch("src.agent.worker.AsyncSessionLocal", return_value=fake_session_context()),
+        patch(
+            "src.agent.worker.AsyncSessionLocal", return_value=fake_session_context()
+        ),
         patch("src.agent.worker.AgentRepository", return_value=repository),
     ):
         await worker.process_prompt("1-0", event)
@@ -129,3 +144,6 @@ async def test_agent_publishes_terminal_error_when_embedding_fails():
     payload = json.loads(published[1])
     assert payload["event"] == "error"
     assert payload["code"] == "AGENT_PROCESSING_FAILED"
+    assert payload["attempt_count"] == 3
+    dead_letter = worker.redis_bus.redis.xadd.await_args.args
+    assert dead_letter[0] == "stream:agent:dlq"

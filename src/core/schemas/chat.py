@@ -1,6 +1,8 @@
-﻿from datetime import datetime
-from typing import Any, Literal
+from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
 from src.core.constants import MessageRole, SessionStatus
 
 
@@ -29,6 +31,7 @@ class ChatMessageResponseDTO(BaseModel):
     role: MessageRole
     content: str
     tool_call_id: str | None = None
+    trace_id: str | None = None
     created_at: datetime
 
 
