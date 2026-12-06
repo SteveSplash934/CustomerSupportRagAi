@@ -34,6 +34,10 @@ dependencies = [
     "markdown-it-py>=3.0.0",
     "pypdf>=6.21.2",
     "openpyxl>=3.1.5",
+    "pyyaml>=6.0.3",
+    "extract-msg>=0.58.3",
+    "xlrd>=2.0.2",
+    "python-pptx>=1.0.2",
 ]
 
 [project.optional-dependencies]

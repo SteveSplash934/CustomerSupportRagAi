@@ -1,6 +1,8 @@
 import logging
+
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.models.document import DocumentChunk
 
 logger = logging.getLogger(__name__)
@@ -31,7 +33,7 @@ class IngestionRepository:
         file_path: str,
         chunks_data: list[tuple[str, list[float]]],
     ) -> int:
-        """Bulk inserts content chunks and their 1024-dim vector embeddings into document_chunks."""
+        """Bulk insert content chunks and their 2048-dimensional embeddings."""
         if not chunks_data:
             return 0
 

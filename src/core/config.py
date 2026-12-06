@@ -1,4 +1,5 @@
 from enum import Enum
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -23,13 +24,13 @@ class Settings(BaseSettings):
 
     # PostgreSQL / pgvector
     DB_URL: str = Field(
-        default="postgresql+asyncpg://postgres:postgres@localhost:5432/rag_db",
+        default="postgresql+asyncpg://postgres:postgrespassword@localhost:15433/rag_db",
         description="Async PostgreSQL connection string using asyncpg driver",
     )
 
     # Redis Streams
     REDIS_URL: str = Field(
-        default="redis://localhost:6379/0",
+        default="redis://localhost:16380/0",
         description="Redis connection URL for pub/sub and stream queues",
     )
 
@@ -43,14 +44,16 @@ class Settings(BaseSettings):
         description="OpenRouter model for LLM inference and tool-calling",
     )
     EMBEDDING_MODEL: str = Field(
-        default="nvidia/nemotron-embed",
-        description="OpenRouter model for generating 1024-dim vector embeddings",
+        default="nvidia/nemotron-3.5-embed-1b:free",
+        description="OpenRouter model for generating 2048-dimensional vector embeddings",
     )
 
     # MinIO Object Storage
-    STORAGE_PROVIDER: str = Field(default="minio", description="Storage provider identifier")
+    STORAGE_PROVIDER: str = Field(
+        default="minio", description="Storage provider identifier"
+    )
     MINIO_ENDPOINT_URL: str = Field(
-        default="http://localhost:9000",
+        default="http://localhost:19010",
         description="MinIO S3-compatible endpoint URL",
     )
     MINIO_ACCESS_KEY: str = Field(default="minioadmin", description="MinIO Access Key")
@@ -58,7 +61,9 @@ class Settings(BaseSettings):
     MINIO_BUCKET_NAME: str = Field(
         default="support-rag-knowledge-base", description="MinIO Bucket Name"
     )
-    MINIO_SECURE: bool = Field(default=False, description="Use HTTPS for MinIO connection")
+    MINIO_SECURE: bool = Field(
+        default=False, description="Use HTTPS for MinIO connection"
+    )
 
     # Webhook Security
     GITHUB_WEBHOOK_SECRET: str = Field(
@@ -69,7 +74,8 @@ class Settings(BaseSettings):
     # Vector Settings
     VECTOR_DIMENSION: int = Field(
         default=2048,
-        description="Vector dimension size matching nvidia/llama-nemotron-embed-vl-1b-v2:free (2048)",
+        description="Vector dimension matching the configured embedding model",
     )
+
 
 settings = Settings()
