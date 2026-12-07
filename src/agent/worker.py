@@ -5,6 +5,8 @@ import signal
 import uuid
 from typing import Any
 
+import httpx
+
 from src.agent.circuit_breaker import DistributedCircuitBreaker
 from src.agent.prompts import build_system_prompt
 from src.agent.repository import AgentRepository
@@ -124,10 +126,23 @@ class AgentWorker:
                 llm_messages.append({"role": "user", "content": user_prompt})
 
                 # 3. Call OpenRouter API wrapped in Circuit Breaker
+                async def publish_content_delta(content: str) -> None:
+                    await self.redis_bus.redis.publish(  # type: ignore
+                        f"channel:response:{session_id}",
+                        json.dumps(
+                            {
+                                "event": "message_delta",
+                                "content": content,
+                                "trace_id": trace_id,
+                            }
+                        ),
+                    )
+
                 completion = await self.circuit_breaker.call(
                     self.openrouter_adapter.generate_completion,
                     messages=llm_messages,
                     tools=[ESCALATE_TO_HUMAN_SCHEMA],
+                    on_content_delta=publish_content_delta,
                 )
 
                 choice = completion["choices"][0]["message"]
@@ -155,8 +170,7 @@ class AgentWorker:
                         f"channel:response:{session_id}",
                         json.dumps(
                             {
-                                "event": "message_delta",
-                                "content": ai_content,
+                                "event": "message_completed",
                                 "trace_id": trace_id,
                             }
                         ),
@@ -167,34 +181,73 @@ class AgentWorker:
                 STREAM_AGENT, AGENT_CONSUMER_GROUP, message_id
             )
 
-        except Exception as error:
-            logger.exception(f"Failed to process agent prompt {message_id}")
-            raw_payload = message_data.get("data", "{}")
-            try:
-                payload = json.loads(raw_payload)
-            except json.JSONDecodeError:
-                payload = {"raw_payload": raw_payload}
-            dead_lettered, attempt_count = await self.redis_bus.retry_or_dead_letter(
-                stream_name=STREAM_AGENT,
-                group_name=AGENT_CONSUMER_GROUP,
-                dead_letter_stream=STREAM_AGENT_DLQ,
-                message_id=message_id,
-                payload=payload,
-                error=error,
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 429 and session_id:
+                await self._handle_rate_limit(message_id, message_data, session_id)
+                return
+            await self._handle_processing_failure(
+                error, message_id, message_data, session_id
             )
-            if session_id and dead_lettered:
-                await self._publish_failure(
-                    session_id,
-                    "I couldn't process your request after multiple attempts. Please try again shortly.",
-                    trace_id=payload.get("trace_id"),
-                    attempt_count=attempt_count,
-                )
+        except Exception as error:  # noqa: BLE001
+            await self._handle_processing_failure(
+                error, message_id, message_data, session_id
+            )
+
+    async def _handle_rate_limit(
+        self, message_id: str, message_data: dict[str, Any], session_id: str
+    ) -> None:
+        logger.warning("OpenRouter quota exhausted for prompt %s", message_id)
+        raw_payload = message_data.get("data", "{}")
+        try:
+            payload = json.loads(raw_payload)
+        except json.JSONDecodeError:
+            payload = {}
+        await self.redis_bus.redis.xack(  # type: ignore
+            STREAM_AGENT, AGENT_CONSUMER_GROUP, message_id
+        )
+        await self._publish_failure(
+            session_id,
+            "The AI provider's daily request limit has been reached. Try again after the provider quota resets or add credits to the OpenRouter account.",
+            code="AI_PROVIDER_RATE_LIMITED",
+            trace_id=payload.get("trace_id"),
+            attempt_count=1,
+        )
+
+    async def _handle_processing_failure(
+        self,
+        error: Exception,
+        message_id: str,
+        message_data: dict[str, Any],
+        session_id: str | None,
+    ) -> None:
+        logger.exception(f"Failed to process agent prompt {message_id}")
+        raw_payload = message_data.get("data", "{}")
+        try:
+            payload = json.loads(raw_payload)
+        except json.JSONDecodeError:
+            payload = {"raw_payload": raw_payload}
+        dead_lettered, attempt_count = await self.redis_bus.retry_or_dead_letter(
+            stream_name=STREAM_AGENT,
+            group_name=AGENT_CONSUMER_GROUP,
+            dead_letter_stream=STREAM_AGENT_DLQ,
+            message_id=message_id,
+            payload=payload,
+            error=error,
+        )
+        if session_id and dead_lettered:
+            await self._publish_failure(
+                session_id,
+                "I couldn't process your request after multiple attempts. Please try again shortly.",
+                trace_id=payload.get("trace_id"),
+                attempt_count=attempt_count,
+            )
 
     async def _publish_failure(
         self,
         session_id: str,
         message: str,
         *,
+        code: str = "AGENT_PROCESSING_FAILED",
         trace_id: str | None = None,
         attempt_count: int | None = None,
     ) -> None:
@@ -204,7 +257,7 @@ class AgentWorker:
             json.dumps(
                 {
                     "event": "error",
-                    "code": "AGENT_PROCESSING_FAILED",
+                    "code": code,
                     "content": message,
                     "trace_id": trace_id,
                     "attempt_count": attempt_count,

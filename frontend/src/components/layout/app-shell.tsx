@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
+import { GlobalChatWidget } from "@/features/chat/components/global-chat-widget"
 import {
   Sheet,
   SheetContent,
@@ -106,7 +108,9 @@ export function AppShell() {
                 </span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel>Workspace</DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Workspace</DropdownMenuLabel>
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <Settings2 aria-hidden="true" />
@@ -131,6 +135,7 @@ export function AppShell() {
           Customer Support RAG operations console
         </footer>
       </div>
+      <GlobalChatWidget />
     </div>
   )
 }

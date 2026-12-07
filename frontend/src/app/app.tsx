@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes } from "react-router-dom"
 
 import { AppShell } from "@/components/layout/app-shell"
+import { FeatureErrorBoundary } from "@/components/feature-error-boundary"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const OverviewPage = lazy(() =>
@@ -13,6 +14,12 @@ const OverviewPage = lazy(() =>
 const ComingSoonPage = lazy(() =>
   import("@/features/shared/coming-soon-page").then((module) => ({
     default: module.ComingSoonPage,
+  })),
+)
+
+const ChatPage = lazy(() =>
+  import("@/features/chat/chat-page").then((module) => ({
+    default: module.ChatPage,
   })),
 )
 
@@ -48,11 +55,9 @@ export function App() {
           <Route
             path="conversations"
             element={
-              <ComingSoonPage
-                eyebrow="Conversation workspace"
-                title="Review customer conversations"
-                description="Session history and the production chat experience arrive in Task 2.2."
-              />
+              <FeatureErrorBoundary title="The conversation workspace encountered a problem">
+                <ChatPage />
+              </FeatureErrorBoundary>
             }
           />
           <Route

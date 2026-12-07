@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 
@@ -12,5 +13,6 @@ class AbstractInferenceProvider(ABC):
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        on_content_delta: Callable[[str], Awaitable[None]] | None = None,
     ) -> dict[str, Any]:
-        """Generates LLM response with optional native tool-calling execution."""
+        """Generate a response and optionally publish content chunks as they arrive."""

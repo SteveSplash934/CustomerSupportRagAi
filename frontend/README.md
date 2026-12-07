@@ -25,12 +25,12 @@ No secrets belong in frontend code or frontend environment files. Variables pref
 
 ## Current routes
 
-| Route            | Purpose                                      | Current state         |
-| ---------------- | -------------------------------------------- | --------------------- |
-| `/`              | Operations overview and live platform health | Implemented           |
-| `/knowledge`     | Knowledge and repository management          | Reserved for Task 2.3 |
-| `/conversations` | Customer conversation workspace              | Reserved for Task 2.2 |
-| `/escalations`   | Human-support escalation queue               | Reserved for Task 2.4 |
+| Route            | Purpose                                      | Current state           |
+| ---------------- | -------------------------------------------- | ----------------------- |
+| `/`              | Operations overview and live platform health | Implemented             |
+| `/knowledge`     | Knowledge and repository management          | Reserved for Task 2.3   |
+| `/conversations` | Recent conversation index and active chat    | Implemented in Task 2.2 |
+| `/escalations`   | Human-support escalation queue               | Reserved for Task 2.4   |
 
 Unknown routes redirect to the overview. Reserved routes currently display intentional planned-feature pages so their navigation and feature boundaries can be reviewed before implementation.
 
@@ -244,6 +244,6 @@ This is expected when running Prettier with `prettier-plugin-tailwindcss`. Commi
 
 ## Planned work
 
-- **Task 2.2:** Customer-facing WebSocket chat, token streaming, Markdown rendering, reconnect/session restoration, typing states, and escalation banners.
+- **Task 2.2:** Customer-facing WSS chat with genuine provider chunk streaming, safe Markdown and highlighted code, reconnect/session restoration, recent-session browsing, typing states, a launcher hidden from the conversation workspace, explicit provider-quota feedback, and escalation banners.
 - **Task 2.3:** Uploads, processing status, document inspection, deletion, and GitHub repository synchronization controls.
 - **Task 2.4:** Escalated-session queue and live human-agent takeover workflow.

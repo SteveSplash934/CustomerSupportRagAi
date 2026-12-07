@@ -50,7 +50,7 @@ def assert_ingestion_terminal(ingestion: dict) -> None:
 
 
 def assert_agent_terminal(event: dict) -> None:
-    if event["event"] in {"message_delta", "system_action"}:
+    if event["event"] in {"message_delta", "message_completed", "system_action"}:
         return
     assert ALLOW_PROVIDER_RATE_LIMIT, event
     assert event["event"] == "error", event
@@ -160,10 +160,18 @@ async def main() -> None:
             )
         )
         status_event = json.loads(await asyncio.wait_for(socket.recv(), timeout=20))
-        terminal_event = json.loads(await asyncio.wait_for(socket.recv(), timeout=90))
+        websocket_events = []
+        while True:
+            event = json.loads(await asyncio.wait_for(socket.recv(), timeout=90))
+            websocket_events.append(event)
+            if event["event"] in {"message_completed", "system_action", "error"}:
+                break
+        terminal_event = websocket_events[-1]
 
     assert status_event["event"] == "status", status_event
     assert_agent_terminal(terminal_event)
+    if terminal_event["event"] == "message_completed":
+        assert any(event["event"] == "message_delta" for event in websocket_events)
     assert status_event["trace_id"] == terminal_event.get("trace_id"), (
         status_event,
         terminal_event,
@@ -178,6 +186,7 @@ async def main() -> None:
                 "https_sse_events": sse_events,
                 "wss_session_id": websocket_session_id,
                 "wss_status": status_event,
+                "wss_events": websocket_events,
                 "wss_terminal": terminal_event,
             },
             indent=2,
