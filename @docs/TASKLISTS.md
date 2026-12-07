@@ -50,10 +50,10 @@ Expand `src/ingestion/parser/extractors.py` and `IngestionWorker` to support 11 
 - Established typed environment/API boundaries, TanStack Query hooks, responsive routing/layout, Google Fonts, Lucide icons, tests, linting, formatting, and production builds.
 
 #### 2.2 Customer-Facing Web Chat Widget
-- [ ] Embeddable, responsive WebSocket chat window connecting to `/ws/v1/chat/{session_id}`.
-- [ ] Real-time token streaming with Markdown rendering, code block syntax highlighting, and auto-scrolling.
-- [ ] Connection state management: automatic reconnection, session cache restoration, and animated typing indicators.
-- [ ] System action banners to visually distinguish AI responses from live human escalation events.
+- [x] Embeddable, responsive WebSocket chat window connecting to `/ws/v1/chat/{session_id}`.
+- [x] Real-time token streaming with Markdown rendering, code block syntax highlighting, and auto-scrolling.
+- [x] Connection state management: automatic reconnection, session cache restoration, and animated typing indicators.
+- [x] System action banners to visually distinguish AI responses from live human escalation events.
 
 #### 2.3 Admin Knowledge Base & Document Manager
 - [ ] Drag-and-drop multi-file upload dropzone mapped to `POST /api/v1/files/upload` with live processing badges (`Queued`, `Embedding`, `Indexed`, `Failed`).
@@ -148,3 +148,8 @@ Key risk noted: .zip recursion needs a depth/entry guard to prevent zip-bomb & i
   - Configure `LANGSMITH_TRACING` and project dashboards to track per-request token consumption, p95/p99 generation latency, and per-tenant AI spend.
 - [ ] **Human-in-the-Loop Feedback & Dataset Sync**:
   - Expose an API feedback hook (`POST /api/v1/chat/feedback`) logging user/operator ratings to LangSmith runs and exporting flagged failures into regression datasets.
+
+
+
+what is Letta memgpt
+Promptfoo vs LangSmith

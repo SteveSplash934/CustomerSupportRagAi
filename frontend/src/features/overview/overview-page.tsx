@@ -103,13 +103,18 @@ export function OverviewPage() {
               escalation from one maintainable workspace.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" render={<Link to="/knowledge" />}>
+              <Button
+                size="lg"
+                nativeButton={false}
+                render={<Link to="/knowledge" />}
+              >
                 Open knowledge base
                 <ArrowUpRight aria-hidden="true" />
               </Button>
               <Button
                 size="lg"
                 variant="outline"
+                nativeButton={false}
                 render={<Link to="/conversations" />}
               >
                 View conversations
@@ -231,6 +236,7 @@ export function OverviewPage() {
                   <Button
                     variant="link"
                     className="h-auto p-0"
+                    nativeButton={false}
                     render={<Link to={href} />}
                   >
                     Explore area

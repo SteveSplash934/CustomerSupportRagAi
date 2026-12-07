@@ -24,6 +24,14 @@ class _FakeDatabase:
         return None
 
 
+class _FakeSessionListResult:
+    def __init__(self, rows: list[tuple]) -> None:
+        self.rows = rows
+
+    def all(self) -> list[tuple]:
+        return self.rows
+
+
 class _FakeGitHubClient:
     def __init__(self, payload: dict, status_code: int = 200) -> None:
         self.payload = payload
@@ -77,6 +85,17 @@ class _FakeRedisBus:
                         {
                             "event": "message_delta",
                             "content": "Grounded answer",
+                            "trace_id": payload["trace_id"],
+                        }
+                    ),
+                }
+            )
+            self.pubsub.messages.append(
+                {
+                    "type": "message",
+                    "data": json.dumps(
+                        {
+                            "event": "message_completed",
                             "trace_id": payload["trace_id"],
                         }
                     ),
@@ -249,6 +268,58 @@ async def test_chat_completion_rejects_blank_prompt():
 
 
 @pytest.mark.asyncio
+async def test_list_chat_sessions_returns_recent_conversation_summaries():
+    from datetime import UTC, datetime
+
+    timestamp = datetime.now(UTC)
+    session = SimpleNamespace(
+        session_id=str(uuid.uuid4()),
+        status=SimpleNamespace(value="ai_managed"),
+        created_at=timestamp,
+        updated_at=timestamp,
+    )
+    database = SimpleNamespace(
+        execute=AsyncMock(
+            return_value=_FakeSessionListResult(
+                [(session, 3, "Latest customer question", timestamp)]
+            )
+        )
+    )
+    app.dependency_overrides[get_db_session] = lambda: database
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get("/api/v1/chat/sessions")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    summary = response.json()["data"]["sessions"][0]
+    assert summary["session_id"] == session.session_id
+    assert summary["message_count"] == 3
+    assert summary["last_message"] == "Latest customer question"
+
+
+@pytest.mark.asyncio
+async def test_list_chat_sessions_does_not_return_empty_conversations():
+    database = SimpleNamespace(
+        execute=AsyncMock(return_value=_FakeSessionListResult([]))
+    )
+    app.dependency_overrides[get_db_session] = lambda: database
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get("/api/v1/chat/sessions")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["data"]["sessions"] == []
+
+
+@pytest.mark.asyncio
 async def test_chat_completion_streams_sse_events():
     redis_bus = _FakeRedisBus(completion=True)
     session_id = str(uuid.uuid4())
@@ -303,6 +374,15 @@ async def test_dispatch_ignores_unrelated_events_and_cleans_up():
                 }
             ),
         },
+        {
+            "type": "message",
+            "data": json.dumps(
+                {
+                    "event": "message_completed",
+                    "trace_id": trace_id,
+                }
+            ),
+        },
     ]
 
     events = [
@@ -312,8 +392,12 @@ async def test_dispatch_ignores_unrelated_events_and_cleans_up():
         )
     ]
 
-    assert [event["event"] for event in events] == ["status", "message_delta"]
-    assert events[-1]["content"] == "Correct response"
+    assert [event["event"] for event in events] == [
+        "status",
+        "message_delta",
+        "message_completed",
+    ]
+    assert events[-2]["content"] == "Correct response"
     assert redis_bus.pubsub.unsubscribed is True
     assert redis_bus.pubsub.closed is True
 

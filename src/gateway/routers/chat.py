@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, status
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import StreamingResponse
 
@@ -23,7 +23,11 @@ from src.gateway.websocket_manager import ws_manager
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Chat Engine"])
 
-TERMINAL_AGENT_EVENTS = {"message_delta", "system_action", "error"}
+TERMINAL_AGENT_EVENTS = {"message_completed", "system_action", "error"}
+UUID_SESSION_PATTERN = (
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-"
+    r"[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+)
 
 
 async def _dispatch_agent_prompt(
@@ -32,7 +36,7 @@ async def _dispatch_agent_prompt(
     user_prompt: str,
     trace_id: str,
 ) -> AsyncIterator[dict]:
-    """Queue one agent prompt and yield status followed by its terminal response."""
+    """Queue one agent prompt and yield status, content chunks, then completion."""
     pubsub = redis_bus.redis.pubsub()
     channel_name = f"channel:response:{session_id}"
     await pubsub.subscribe(channel_name)
@@ -187,6 +191,66 @@ async def create_chat_session(
     )
 
 
+@router.get("/api/v1/chat/sessions", response_model=SuccessEnvelope)
+async def list_chat_sessions(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: AsyncSession = Depends(get_db_session),  # noqa: B008
+) -> SuccessEnvelope:
+    """List recent conversations with message counts and a last-message preview."""
+    message_count = (
+        select(func.count(ChatMessage.id))
+        .where(ChatMessage.session_id == ChatSession.id)
+        .correlate(ChatSession)
+        .scalar_subquery()
+    )
+    last_message = (
+        select(ChatMessage.content)
+        .where(ChatMessage.session_id == ChatSession.id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(1)
+        .correlate(ChatSession)
+        .scalar_subquery()
+    )
+    last_message_at = (
+        select(ChatMessage.created_at)
+        .where(ChatMessage.session_id == ChatSession.id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(1)
+        .correlate(ChatSession)
+        .scalar_subquery()
+    )
+    stmt = (
+        select(
+            ChatSession,
+            message_count.label("message_count"),
+            last_message.label("last_message"),
+            last_message_at.label("last_message_at"),
+        )
+        .where(
+            message_count > 0,
+            ChatSession.session_id.op("~")(UUID_SESSION_PATTERN),
+        )
+        .order_by(func.coalesce(last_message_at, ChatSession.created_at).desc())
+        .limit(limit)
+    )
+    rows = (await db.execute(stmt)).all()
+    sessions = [
+        {
+            "session_id": session.session_id,
+            "status": session.status.value,
+            "message_count": count,
+            "last_message": preview,
+            "created_at": session.created_at.isoformat(),
+            "updated_at": (latest_at or session.updated_at).isoformat(),
+        }
+        for session, count, preview, latest_at in rows
+    ]
+    return SuccessEnvelope(
+        message="Chat sessions retrieved",
+        data={"sessions": sessions},
+    )
+
+
 @router.post("/api/v1/chat/completions")
 async def create_chat_completion(
     payload: ChatCompletionRequest,
@@ -221,9 +285,19 @@ async def create_chat_completion(
         )
 
     terminal_event: dict | None = None
+    content_parts: list[str] = []
     async for event in events:
+        if event.get("event") == "message_delta":
+            content_parts.append(event.get("content", ""))
         if event.get("event") in TERMINAL_AGENT_EVENTS:
             terminal_event = event
+
+    if terminal_event and terminal_event.get("event") == "message_completed":
+        terminal_event = {
+            "event": "message_delta",
+            "content": "".join(content_parts),
+            "trace_id": trace_id,
+        }
 
     terminal_event = terminal_event or {
         "event": "error",

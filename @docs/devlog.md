@@ -75,3 +75,19 @@
 ├──> LinkedIn: Problem ➔ starter templates become difficult to evolve; solution ➔ feature boundaries, validated configuration, reusable clients/hooks, responsive primitives, and explicit test/build contracts from day one.
 ├──> TikTok / Instagram Reels: Show the generated starter transforming into a responsive support operations shell, then run the build, test, lint, and format gates.
 └──> Medium: Building a maintainable React foundation for an event-driven RAG platform with Tailwind v4, Shadcn/UI, TanStack Query, typed API contracts, and mobile-first layout architecture.
+
+## 2026-12-06 - Streaming Customer Support Chat Widget
+
+### [ Raw Dev Note ]
+- Replaced the conversations placeholder with a reusable responsive chat panel and floating customer launcher, including mobile full-screen behavior, connection feedback, multiline composition, persistent UUID sessions, history restoration, and bounded WebSocket reconnection.
+- Added Zod-validated socket event contracts, trace-aware reducer state, safe GitHub-flavored Markdown, syntax-highlighted code blocks with copy controls, controlled auto-scroll, escalation banners, and a feature error boundary.
+- Added a recent-conversation API and workspace selector backed by PostgreSQL; moved the floating launcher to non-conversation routes and deferred session creation until a customer actually opens it.
+- Diagnosed failed chat replies as OpenRouter's exhausted free daily quota. Rate-limit failures now skip futile retries and immediately return a specific `AI_PROVIDER_RATE_LIMITED` event with actionable reset/credit guidance.
+- Upgraded OpenRouter inference from one complete response event to genuine SSE chunk consumption. The worker now publishes ordered `message_delta` events and a terminal `message_completed` event while persisting the reconstructed assistant response once.
+- Added frontend storage/schema/reducer/URL tests and backend streaming parser/protocol tests. The full backend suite passes 45 tests, the frontend passes 11 tests, and live WSS produced 23 content chunks followed by completion.
+
+### Content Generation Pipeline:
+├──> X / Threads: A field named `message_delta` does not make a system streaming—verify that the provider, worker, broker, gateway, and UI all preserve real chunks end to end.
+├──> LinkedIn: Problem ➔ the UI required token streaming but the worker published one full answer; solution ➔ stream OpenRouter SSE, rebuild tool calls, correlate chunks by trace ID, persist once, and terminate explicitly.
+├──> TikTok / Instagram Reels: Show one prompt producing 23 live WebSocket deltas, then refresh the browser and restore the same conversation from PostgreSQL.
+└──> Medium: End-to-end streaming architecture for RAG chat: provider SSE parsing, Redis PubSub fan-out, explicit completion events, resilient React state, and accessible rendering.
